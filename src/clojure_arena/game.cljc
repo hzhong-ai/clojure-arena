@@ -1,4 +1,5 @@
-(ns clojure-arena.game)
+(ns clojure-arena.game
+  (:require [clojure-arena.combat :as combat]))
 
 (def horizontal-speed 220)
 (def horizontal-acceleration 880)
@@ -7,9 +8,8 @@
 (def jump-velocity -420)
 (def melee-cooldown 0.25)
 (def melee-reach 60)
-(def melee-hit-percentage 10)
-(def melee-knockback-config
-  {:base-impulse 200 :percentage-scale 3})
+(def melee-hit-percentage combat/melee-hit-percentage)
+(def melee-knockback-config combat/melee-knockback-config)
 (def cooldown-epsilon 1e-9)
 
 (def initial-stocks 3)
@@ -66,7 +66,7 @@
           (> (- y radius) bottom)))))
 
 (defn active-player? [player]
-  (and (map? player) (= :active (:lifecycle player :active))))
+  (combat/active-target? player))
 
 (defn protected-player? [player]
   (and (active-player? player) (pos? (:protection-seconds-left player 0))))
@@ -79,12 +79,12 @@
 (defn antiknockback-active?
   "Q suppresses new hit impulses while still allowing percentage gains."
   [player]
-  (and (active-player? player) (pos? (:antiknockback-seconds-left player 0))))
+  (combat/antiknockback-active? player))
 
 (defn immune-player?
   "Spawn protection and an active dash both block percentage and impulse."
   [player]
-  (or (protected-player? player) (dashing? player)))
+  (combat/immune-target? player))
 
 (defn grant-spawn-protection [player]
   (if (active-player? player)
@@ -387,15 +387,9 @@
 
 (defn melee-knockback-impulse
   ([facings post-hit-percentage]
-   (melee-knockback-impulse facings post-hit-percentage melee-knockback-config))
-  ([facings post-hit-percentage {:keys [base-impulse percentage-scale]}]
-   ;; Count directions before scaling so hit order cannot change the sum.
-   (let [directions (frequencies facings)
-         right (get directions :right 0)
-         left (get directions :left 0)
-         magnitude (+ base-impulse (* percentage-scale post-hit-percentage))]
-     {:dvx (* (- right left) 0.8 magnitude)
-      :dvy (* (+ right left) -0.6 magnitude)})))
+   (combat/melee-knockback-impulse facings post-hit-percentage))
+  ([facings post-hit-percentage config]
+   (combat/melee-knockback-impulse facings post-hit-percentage config)))
 
 (defn melee-target-ids [players attacker-id]
   (if-let [attacker (when (active-player? (get players attacker-id))
@@ -417,16 +411,27 @@
       #{} players)
     #{}))
 
+(defn- advance-melee-cooldown [player dt]
+  (assoc player
+         :melee-cooldown-left (remaining-seconds (:melee-cooldown-left player 0) dt)
+         :melee-target-ids #{}))
+
+(defn- melee-ready? [player]
+  (and (active-player? player)
+       (not (:spawn-locked? player))
+       (zero? (:melee-cooldown-left player 0))))
+
+(defn- accept-melee [player]
+  (-> player
+      (assoc :melee-cooldown-left melee-cooldown)
+      (update :melee-strike-id (fnil inc 0))))
+
 (defn step-melee [player attack? dt]
   (if-not (active-player? player)
     player
-    (let [remaining (max 0 (- (:melee-cooldown-left player 0) dt))
-          remaining (if (<= remaining cooldown-epsilon) 0 remaining)
-          player (assoc player :melee-cooldown-left remaining :melee-target-ids #{})]
-      (if (and attack? (not (:spawn-locked? player)) (zero? remaining))
-        (-> player
-            (assoc :melee-cooldown-left melee-cooldown)
-            (update :melee-strike-id (fnil inc 0)))
+    (let [player (advance-melee-cooldown player dt)]
+      (if (and attack? (melee-ready? player))
+        (accept-melee player)
         player))))
 
 (defn- facing-sign [player]
@@ -517,7 +522,13 @@
                              (not dropping?) (not jumping?)
                              (zero? (:dash-cooldown-left player)))
           dashing-now? (or dash-active? dash-started?)
-          player (step-melee player (and attack? (not dashing-now?)) dt)
+          player (advance-melee-cooldown player dt)
+          offensive-action (combat/select-offensive-action
+                             (or locked? dashing-now?)
+                             {:melee (and attack? (melee-ready? player))})
+          player (case offensive-action
+                   :melee (accept-melee player)
+                   player)
           player (cond
                    dropping? (assoc player :drop-through-platform-id (:id support))
                    jumping? (apply-jump player platforms true)
@@ -542,42 +553,18 @@
           (collide-platforms platforms dt dash-direction)
           (clear-drop-through platforms)))))
 
+(defn- mark-resolved-melee-strikes [players events]
+  (reduce (fn [result {:keys [source-kind owner-id source-id]}]
+            (if (= :melee source-kind)
+              (assoc-in result [owner-id :melee-resolved-strike-id] (nth source-id 2))
+              result))
+          players
+          events))
+
 (defn apply-melee-hits [players]
-  (let [pending (filter (fn [[_ attacker]]
-                          (and (active-player? attacker)
-                               (> (:melee-strike-id attacker 0)
-                                  (:melee-resolved-strike-id attacker 0))))
-                        players)
-        hits-by-target
-        (reduce (fn [hits [_ attacker]]
-                  (reduce (fn [hits target-id]
-                            (if (and (contains? players target-id)
-                                     (active-player? (get players target-id))
-                                     (not (immune-player? (get players target-id))))
-                              (update hits target-id (fnil conj []) (:facing attacker))
-                              hits))
-                          hits (:melee-target-ids attacker)))
-                {} pending)
-        resolved (reduce (fn [result [attacker-id attacker]]
-                           (assoc-in result [attacker-id :melee-resolved-strike-id]
-                                     (:melee-strike-id attacker)))
-                         players pending)]
-    (reduce-kv
-      (fn [result target-id facings]
-        (let [percentage (+ (get-in players [target-id :accumulated-percentage] 0)
-                            (* melee-hit-percentage (count facings)))
-              {:keys [dvx dvy]} (melee-knockback-impulse facings percentage)]
-          (update result target-id
-                  (fn [target]
-                    (if (antiknockback-active? target)
-                      (assoc target :accumulated-percentage percentage)
-                      (-> target
-                          (assoc :accumulated-percentage percentage)
-                          (update :vx (fnil + 0) dvx)
-                          (update :vy (fnil + 0) dvy)
-                          (update :knockback-vx (fnil + 0) dvx)
-                          (update :knockback-vy (fnil + 0) dvy)))))))
-      resolved hits-by-target)))
+  (let [events (combat/pending-melee-events players)
+        {:keys [players]} (combat/resolve-hits players events)]
+    (mark-resolved-melee-strikes players events)))
 
 (defn step [world inputs-by-player dt]
   (let [players (:players world)

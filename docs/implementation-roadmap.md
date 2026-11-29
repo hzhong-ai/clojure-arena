@@ -2,11 +2,11 @@
 
 ## Status and scope
 
-**74 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
-Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback) and 75
-(percentage recovery) are complete; 73 (match-scoped timers) was skipped;
-checkpoints 76–87 (unified combat, grenade, Nova, ledge recovery, attribution,
-and their monochrome presentation) are planned and pending. The target is a
+**75 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
+(percentage recovery) and 76 (unified combat) are complete; 73 (match-scoped
+timers) was skipped; checkpoints 77–87 (grenade, Nova, ledge recovery,
+attribution, and their monochrome presentation) are planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1088,7 +1088,7 @@ can be swept.
 
 ### 76 — Unify multi-source hit resolution
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Introduce pure `combat.cljc` to resolve heterogeneous
   post-movement, post-ring-out hit events over one shared player snapshot, each keyed by a
   unique source event (melee keeps its per-attacker strike sequence; exact-once per

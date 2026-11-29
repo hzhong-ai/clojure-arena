@@ -2,14 +2,20 @@
 
 ## Strike acceptance
 
-The canvas queues one `:attack?` intention. `step-player` calls `step-melee`
-before movement and before a landing can unlock spawn. Each player begins with
-`:melee-strike-id 0` and `:melee-cooldown-left 0`. Decrement the cooldown by dt,
-clamp at zero within `cooldown-epsilon` (1e-9), and accept a fresh request only
-when unlocked and ready. Acceptance increments that player's sequence and sets
+The canvas queues one `:attack?` intention. Before movement and before a
+landing can unlock spawn, `step-player` advances the melee cooldown (clearing
+`:melee-target-ids`) and runs one offensive-selection step via
+`combat/select-offensive-action` (at most one eligible offensive action per
+tick in priority `:nova > :grenade > :melee`, where higher-priority ineligible
+requests never block lower-priority ones). `step-melee` delegates to those same
+cooldown and acceptance helpers. Each player begins with `:melee-strike-id 0`
+and `:melee-cooldown-left 0`. Decrement the cooldown by dt, clamp at zero within
+`cooldown-epsilon` (1e-9), and accept a fresh request only when unlocked,
+non-dashing, and ready. Acceptance increments that player's sequence and sets
 0.25 seconds. At 25 ms per tick, the tenth later tick can accept another strike.
 Rejected clicks are consumed, never stored until readiness. Misses still spend
-the cooldown. Acceptance triggers the geometric query and percentage update below. Grouped impulses apply after targeting.
+the cooldown. Acceptance triggers the geometric query and unified hit
+resolution below. Grouped impulses apply after targeting.
 
 ## Post-movement targeting
 
@@ -26,8 +32,8 @@ attackers use one snapshot, independent of player-map iteration order.
 
 ## Percentage and presentation
 
-`apply-melee-hits` groups selected IDs with their attacking facings and adds
-10 percentage points per hit.
+`apply-melee-hits` delegates unresolved strikes via `combat/pending-melee-events`
+and `combat/resolve-hits`, adding 10 percentage points per eligible hit.
 Each record starts with `:accumulated-percentage 0`; values exceed 100 without
 changing normal movement or representing HP. Hits on the same target add up.
 The next step clears target sets, so the ordinary loop has no lingering hitbox.
@@ -41,8 +47,9 @@ neutral. Rendering reads state without updating gameplay.
 ## Exactly-once resolution
 
 Each attacker starts with `:melee-resolved-strike-id 0`. `apply-melee-hits`
-selects only sequences greater than that marker, groups their selected hits,
-and returns all effects with the updated markers in one immutable map. Even
+selects only sequences greater than that marker via `combat/pending-melee-events`,
+resolves them through `combat/resolve-hits`, and returns all effects with the
+updated markers in one immutable map. Even
 an empty target set or a disappeared target consumes the strike. Reapplying
 this result cannot add percentage again. Separate attackers may both resolve
 sequence 1; a later accepted sequence can hit the same target again.
@@ -160,3 +167,33 @@ precision, so 56 still beats 56.04 at the time limit and only an exact stored
 tie draws. `format-percentage` shows at most one decimal and drops a trailing
 `.0` in panel rows and standings («56 %», «17.5 %»). The panel row shows «E
 lista», «E tras el Dash» or «E en N s».
+
+## Unified multi-source resolution (`combat.cljc`)
+
+`combat.cljc` owns pure post-movement, post-ring-out hit resolution across
+heterogeneous hit sources over one shared player snapshot:
+
+- **Single offensive selection:** `combat/select-offensive-action` picks at most
+  one eligible offensive action per tick in `:nova > :grenade > :melee` order
+  (returning `nil` when locked or dashing). Unimplemented or unready higher
+  actions do not block eligible lower ones.
+- **Unique source events:** `combat/pending-melee-events` packages active
+  melee strikes (`:melee-strike-id > :melee-resolved-strike-id`) as events
+  keyed by `:source-id` (`[:melee attacker-id strike-id]`).
+- **Two-pass target resolution:** `combat/resolve-hits` filters out already
+  resolved `:source-id`s, sorts events and per-event targets deterministically
+  by printed ID so player-map order has no effect, deduplicates opponents per
+  source event, and excludes self-hits, inactive targets, and immune targets
+  (`combat/immune-target?`). For each affected target, pass 1 sums every
+  eligible hit's percentage onto `:accumulated-percentage`, and pass 2 evaluates
+  each hit via `combat/hit-impulse` at that final tick percentage and sums
+  impulses by axis into `:vx`, `:vy`, `:knockback-vx`, and `:knockback-vy`.
+- **Precedence and exact-once consumption:** `immunity > Q` holds for all hit
+  sources (`combat/immune-target?` blocks both percentage and impulse;
+  `combat/antiknockback-active?` applies the combined percentage addition while
+  suppressing all new impulse). Every fresh `:source-id`—including misses,
+  missing targets, self-hits, inactive targets, and immune targets—is added to
+  `:resolved-source-ids` so replaying the batch has no effect.
+  `game/apply-melee-hits` delegates to `combat/pending-melee-events` and
+  `combat/resolve-hits`, then records `:melee-resolved-strike-id` on each
+  resolved melee attacker.
