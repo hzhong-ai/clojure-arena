@@ -79,7 +79,7 @@
           (await-room! room-agent)
           (let [messages (snapshots-at! accepted 2)]
             (is (apply = messages))
-            (is (= #{:blast-bounds :platforms :players :match}
+            (is (= #{:blast-bounds :platforms :players :projectiles :next-event-id :match}
                    (set (keys (:world (first messages))))))
             (is (= #{:player-1 :player-2 :player-3 :player-4}
                    (set (keys (get-in (first messages) [:world :players])))))

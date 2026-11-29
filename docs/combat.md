@@ -197,3 +197,29 @@ heterogeneous hit sources over one shared player snapshot:
   `game/apply-melee-hits` delegates to `combat/pending-melee-events` and
   `combat/resolve-hits`, then records `:melee-resolved-strike-id` on each
   resolved melee attacker.
+
+## Impulse grenade (R)
+
+A fresh R press (`:grenade? true`) uses the `R > melee` priority in
+`combat/select-offensive-action` and is accepted for an active, unlocked,
+non-dashing body with `:grenade-cooldown-left` at zero and no existing live
+grenade owned by that player ID. Acceptance starts the full `13` s (`520`-tick)
+cooldown immediately (not decremented on the cast tick) and ends any active
+spawn protection before same-tick melee targeting runs; rejected requests spend
+no cooldown and preserve spawn protection.
+
+If the caster remains active after ring-out resolution, `projectile/make-grenade`
+allocates the next monotonic `:next-event-id` (sorted deterministically by owner
+ID) and spawns a radius-`6` projectile at `(x + facing*22, y - 8)` with
+velocity `(facing*320, -260)` units/s, gravity `600` units/s², and a `1.5` s
+(`60`-flight-tick) lifetime. A newly spawned grenade neither moves nor ages on
+its creation tick.
+
+On later running ticks, `projectile/step-projectiles` advances pre-existing
+grenades with projectile gravity. Until Checkpoint 78, grenades pass through
+platforms and players and expire at 60 flight ticks without detonation; strict
+whole-circle blast-bounds exit (`radius 6`), owner stock loss, owner departure
+(`projectile/remove-for-owner`, keyed by player ID rather than reused color),
+and match finish remove them without detonation. Canvas draws each live grenade
+as a neutral radius-`6` circle (`#f2f2f2` fill, `#9c9c9c` stroke) and the
+retained HUD row displays «R lista» or «R en N s».

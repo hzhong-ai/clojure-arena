@@ -1,5 +1,6 @@
 (ns clojure-arena.game
-  (:require [clojure-arena.combat :as combat]))
+  (:require [clojure-arena.combat :as combat]
+            [clojure-arena.projectile :as projectile]))
 
 (def horizontal-speed 220)
 (def horizontal-acceleration 880)
@@ -26,6 +27,8 @@
 (def recover-factor 0.7)
 (def recover-cooldown 12)
 
+(def grenade-cooldown projectile/grenade-cooldown)
+
 (defn make-player [color x y]
   {:x x :y y :spawn-x x :spawn-y y
    :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0 :radius 16
@@ -39,7 +42,8 @@
    :dash-ticks-left 0 :dash-cooldown-left 0 :dash-stopped? false
    :antiknockback-seconds-left 0 :antiknockback-cooldown-left 0
    :antiknockback-buffered? false
-   :recover-cooldown-left 0 :recover-buffered? false})
+   :recover-cooldown-left 0 :recover-buffered? false
+   :grenade-cooldown-left 0})
 
 (def local-player-fixtures
   {:player-1 (make-player "#22d3ee" 400 160)
@@ -53,17 +57,14 @@
                {:id :left :type :semisolid :x 200 :y 210 :width 120 :height 8 :color "#9c9c9c"}
                {:id :right :type :semisolid :x 480 :y 210 :width 120 :height 8 :color "#9c9c9c"}
                {:id :upper :type :semisolid :x 340 :y 130 :width 120 :height 8 :color "#9c9c9c"}]
-   :players local-player-fixtures})
+   :players local-player-fixtures
+   :projectiles []
+   :next-event-id 1})
 
 (defn outside-arena?
   "True only when the whole circle is strictly beyond a configured bound."
-  [{:keys [x y radius]} bounds]
-  (boolean
-    (when-let [{:keys [left right top bottom]} bounds]
-      (or (< (+ x radius) left)
-          (> (- x radius) right)
-          (< (+ y radius) top)
-          (> (- y radius) bottom)))))
+  [body bounds]
+  (projectile/outside-bounds? body bounds))
 
 (defn active-player? [player]
   (combat/active-target? player))
@@ -450,7 +451,8 @@
   (assoc player
          :antiknockback-seconds-left (remaining-seconds (:antiknockback-seconds-left player 0) dt)
          :antiknockback-cooldown-left (remaining-seconds (:antiknockback-cooldown-left player 0) dt)
-         :recover-cooldown-left (remaining-seconds (:recover-cooldown-left player 0) dt)))
+         :recover-cooldown-left (remaining-seconds (:recover-cooldown-left player 0) dt)
+         :grenade-cooldown-left (remaining-seconds (:grenade-cooldown-left player 0) dt)))
 
 (defn- resolve-buffered-ability
   "Accepts an ability before movement and damage. A request during an active
@@ -488,15 +490,28 @@
   (assoc player :dash-ticks-left dash-ticks :dash-cooldown-left dash-cooldown
          :dash-stopped? false))
 
+(defn- grenade-ready? [player has-live-grenade?]
+  (and (active-player? player)
+       (not (:spawn-locked? player))
+       (zero? (:grenade-cooldown-left player 0))
+       (not has-live-grenade?)))
+
+(defn- accept-grenade [player]
+  (assoc player
+         :grenade-cooldown-left grenade-cooldown
+         :protection-seconds-left 0))
+
 (defn- clamp-voluntary-speed [vx]
   (max (- horizontal-speed) (min horizontal-speed vx)))
 
-(defn step-player [player platforms
-                   {:keys [horizontal jump? drop? attack? dash? antiknockback? recover?]
-                    :or {horizontal 0 jump? false drop? false attack? false dash? false
-                         antiknockback? false recover? false}} dt]
+(defn- step-player-with-actions
+  [player platforms
+   {:keys [horizontal jump? drop? attack? dash? antiknockback? recover? grenade?]
+    :or {horizontal 0 jump? false drop? false attack? false dash? false
+         antiknockback? false recover? false grenade? false}}
+   dt has-live-grenade?]
   (if-not (active-player? player)
-    player
+    {:player player :grenade-cast? false}
     (let [player (clear-drop-through player platforms)
           dash-ended? (= 1 (:dash-ticks-left player 0))
           player (-> player (advance-dash dt) (advance-ability-timers dt))
@@ -525,8 +540,10 @@
           player (advance-melee-cooldown player dt)
           offensive-action (combat/select-offensive-action
                              (or locked? dashing-now?)
-                             {:melee (and attack? (melee-ready? player))})
+                             {:grenade (and grenade? (grenade-ready? player has-live-grenade?))
+                              :melee (and attack? (melee-ready? player))})
           player (case offensive-action
+                   :grenade (accept-grenade player)
                    :melee (accept-melee player)
                    player)
           player (cond
@@ -547,11 +564,16 @@
           moving-player (assoc player :vx (+ voluntary-vx knockback-vx)
                                :knockback-vx knockback-vx)
           dash-direction (when (and dashing-now? (not (:dash-stopped? player)))
-                           (facing-sign player))]
-      (-> moving-player
-          (update :vy + (* gravity dt))
-          (collide-platforms platforms dt dash-direction)
-          (clear-drop-through platforms)))))
+                           (facing-sign player))
+          final-player (-> moving-player
+                           (update :vy + (* gravity dt))
+                           (collide-platforms platforms dt dash-direction)
+                           (clear-drop-through platforms))]
+      {:player final-player
+       :grenade-cast? (= :grenade offensive-action)})))
+
+(defn step-player [player platforms input dt]
+  (:player (step-player-with-actions player platforms input dt false)))
 
 (defn- mark-resolved-melee-strikes [players events]
   (reduce (fn [result {:keys [source-kind owner-id source-id]}]
@@ -566,18 +588,49 @@
         {:keys [players]} (combat/resolve-hits players events)]
     (mark-resolved-melee-strikes players events)))
 
+(defn- spawn-grenades [projectiles next-event-id grenade-casters players bounds]
+  (reduce (fn [[projectiles next-id] owner-id]
+            (let [grenade (projectile/make-grenade next-id owner-id (get players owner-id))
+                  next-projectiles (if (projectile/outside-bounds? grenade bounds)
+                                     projectiles
+                                     (conj projectiles grenade))]
+              [next-projectiles (inc next-id)]))
+          [projectiles next-event-id]
+          (sort-by pr-str grenade-casters)))
+
 (defn step [world inputs-by-player dt]
   (let [players (:players world)
-        stepped-players
-        (reduce-kv (fn [result player-id player]
-                     (assoc result player-id
-                            (if (active-player? player)
-                              (resolve-ring-out
-                                (step-player (step-protection player dt) (:platforms world)
-                                             (get inputs-by-player player-id) dt)
-                                (:blast-bounds world))
-                              (step-respawn player dt))))
-                   {} players)
+        existing-projectiles (:projectiles world [])
+        next-event-id (:next-event-id world 1)
+        bounds (:blast-bounds world)
+        {:keys [stepped-players grenade-casters]}
+        (reduce-kv (fn [{:keys [stepped-players grenade-casters]} player-id player]
+                     (if (active-player? player)
+                       (let [has-live? (projectile/owner-has-live-grenade?
+                                         existing-projectiles player-id)
+                             {:keys [player grenade-cast?]}
+                             (step-player-with-actions
+                               (step-protection player dt)
+                               (:platforms world)
+                               (get inputs-by-player player-id)
+                               dt
+                               has-live?)
+                             after-ring-out (resolve-ring-out player bounds)
+                             cast? (and grenade-cast? (active-player? after-ring-out))]
+                         {:stepped-players (assoc stepped-players player-id after-ring-out)
+                          :grenade-casters (cond-> grenade-casters cast? (conj player-id))})
+                       {:stepped-players (assoc stepped-players player-id (step-respawn player dt))
+                        :grenade-casters grenade-casters}))
+                   {:stepped-players {} :grenade-casters []}
+                   players)
+        active-owner-ids (into #{}
+                               (keep (fn [[player-id player]]
+                                       (when (active-player? player) player-id)))
+                               stepped-players)
+        advanced-projectiles (projectile/step-projectiles
+                               existing-projectiles active-owner-ids bounds dt)
+        [live-projectiles next-event-id]
+        (spawn-grenades advanced-projectiles next-event-id grenade-casters stepped-players bounds)
         targeted-players
         (reduce-kv
           (fn [result player-id player]
@@ -589,4 +642,9 @@
                         (melee-target-ids stepped-players player-id))
               result))
           stepped-players stepped-players)]
-    (assoc world :players (apply-melee-hits targeted-players))))
+    (cond-> (assoc world :players (apply-melee-hits targeted-players))
+      (or (contains? world :projectiles)
+          (contains? world :next-event-id)
+          (seq live-projectiles)
+          (seq grenade-casters))
+      (assoc :projectiles live-projectiles :next-event-id next-event-id))))

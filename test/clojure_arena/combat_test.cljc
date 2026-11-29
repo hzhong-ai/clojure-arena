@@ -18,11 +18,11 @@
   (is (= :melee (combat/select-offensive-action false {:nova false :grenade false :melee true})))
   (is (nil? (combat/select-offensive-action false {:nova false :grenade false :melee false})))
   (is (nil? (combat/select-offensive-action true {:nova true :grenade true :melee true})))
-  (testing "unimplemented grenade/nova intentions do not block melee while dash and lock do"
+  (testing "unimplemented nova intention does not block melee while dash and lock do"
     (let [world {:platforms []
                  :players {:attacker (body 100 100 :facing :right)
                            :target (body 140 100)}}
-          struck (game/step world {:attacker {:attack? true :grenade? true :nova? true}} 0)
+          struck (game/step world {:attacker {:attack? true :nova? true}} 0)
           dashed (game/step world {:attacker {:attack? true :dash? true}} 0.025)
           locked (game/step (assoc-in world [:players :attacker :spawn-locked?] true)
                             {:attacker {:attack? true}} 0)]

@@ -3,9 +3,10 @@
 A browser platform fighter for two to four connected players, built with
 Clojure, ClojureScript and immutable shared simulation. The core route
 (checkpoints 01–70), ability intention capture (71), Dash (72), Antiknockback
-(74), percentage recovery (75) and unified multi-source combat (76) are
-complete (75/87; 73 skipped). The grenade, Nova and ledge recovery (checkpoints
-77–87) are planned and pending. Each checkpoint has one Conventional Commit.
+(74), percentage recovery (75), unified multi-source combat (76) and Impulse
+grenade flight and lifecycle (77) are complete (76/87; 73 skipped). Grenade
+detonation, Nova and ledge recovery (checkpoints 78–87) are planned and
+pending. Each checkpoint has one Conventional Commit.
 
 ## Play
 
@@ -33,9 +34,10 @@ local sandbox; the connection status shows mode, endpoint and known errors.
 UI and platforms are monochrome; only player bodies and identity swatches use
 color. Shift performs a Dash: 80 px in 0.2 s with brief hit immunity and a
 2.5 s wait. Q blocks new knockback for 5 s (hits still add percentage) with a
-10 s wait. E cuts the current percentage by 30 % with a 12 s wait. R and F are
-captured and validated as intentions without gameplay effects yet; they and
-ledge recovery are planned in checkpoints 77–87.
+10 s wait. E cuts the current percentage by 30 % with a 12 s wait. R launches
+an Impulse grenade in flight (13 s wait, clearing spawn protection). F is
+captured and validated as an intention without gameplay effects yet; grenade
+detonation, Nova and ledge recovery are planned in checkpoints 78–87.
 
 ## Verify and inspect
 
@@ -50,7 +52,7 @@ an automated pass does not establish those results.
 - [Language manual in Spanish](docs/language-guide.md)
 - [Local verification](docs/simulation-verification.md) and [multiplayer verification](docs/multiplayer-verification.md)
 - [Monochrome design system](docs/design-system.md)
-- [Implementation roadmap (75/87 complete)](docs/implementation-roadmap.md)
+- [Implementation roadmap (76/87 complete)](docs/implementation-roadmap.md)
 
 ## License
 

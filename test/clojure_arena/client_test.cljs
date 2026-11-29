@@ -875,3 +875,35 @@
   (is (= "17.5 %" (client/format-percentage 17.5)))
   (is (= "9.8 %" (client/format-percentage 9.8)))
   (is (= "0 %" (client/format-percentage 0))))
+
+(deftest grenade-label-shows-ready-and-cooldown-states
+  (let [player (game/make-player "#22d3ee" 0 0)]
+    (is (= "R lista" (client/grenade-label player)))
+    (is (= "R en 13 s" (client/grenade-label (assoc player :grenade-cooldown-left 12.1))))
+    (is (= "R en 1 s" (client/grenade-label (assoc player :grenade-cooldown-left 0.025))))))
+
+(deftest draw-projectile-uses-neutral-tokens-and-restores-canvas-state
+  (let [arcs (atom [])
+        fills (atom [])
+        strokes (atom [])
+        context #js {:fillStyle "#123456" :strokeStyle "#654321" :lineWidth 4
+                     :beginPath (fn [])
+                     :arc (fn [x y radius _ _] (swap! arcs conj [x y radius]))}
+        _ (aset context "fill" (fn [] (swap! fills conj (.-fillStyle context))))
+        _ (aset context "stroke" (fn [] (swap! strokes conj [(.-strokeStyle context) (.-lineWidth context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        grenade {:id 1 :kind :grenade :owner-id :player-1
+                 :x 422 :y 152 :vx 320 :vy -260 :radius 6 :lifetime-seconds-left 1.5}]
+    (client/draw-projectile canvas grenade)
+    (is (= [[422 152 6]] @arcs))
+    (is (= ["#f2f2f2"] @fills))
+    (is (= [["#9c9c9c" 1.5]] @strokes))
+    (is (= "#123456" (.-fillStyle context)))
+    (is (= "#654321" (.-strokeStyle context)))
+    (is (= 4 (.-lineWidth context)))
+    (reset! arcs [])
+    (with-redefs [client/draw-background (fn [_] nil)
+                  client/draw-platform (fn [_ _] nil)
+                  client/draw-player (fn [_ _] nil)]
+      (draw-scene canvas (assoc game/initial-world :players {} :projectiles [grenade])))
+    (is (= [[422 152 6]] @arcs) "draw-world renders live projectiles")))

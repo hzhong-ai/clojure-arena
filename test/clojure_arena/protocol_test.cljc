@@ -1,7 +1,9 @@
 (ns clojure-arena.protocol-test
-  (:require [clojure-arena.match-test-helpers :as match-helpers]
+  (:require [clojure-arena.game :as game]
+            [clojure-arena.match :as match]
+            [clojure-arena.match-test-helpers :as match-helpers]
+            [clojure-arena.projectile :as projectile]
             [clojure-arena.protocol :as protocol]
-            [clojure-arena.game :as game]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -192,6 +194,19 @@
 (deftest snapshot-message-validation-test
   (let [snapshot {:type :snapshot :tick 0 :world (match-helpers/running-world game/initial-world)}
         player-id :player-1
+        sample-grenade {:id 1 :kind :grenade :owner-id :player-1
+                        :x 422 :y 152 :vx 320 :vy -260
+                        :radius projectile/grenade-radius
+                        :lifetime-seconds-left projectile/grenade-lifetime}
+        waiting-world (match/add-player
+                        (assoc game/initial-world :players {} :match match/initial-match)
+                        :player-1 (game/make-player "#22d3ee" 340 160))
+        countdown-world (match/add-player waiting-world :player-2
+                                          (game/make-player "#e11d48" 380 160))
+        finished-world (-> (:world snapshot)
+                           (match/remove-player :player-2)
+                           (match/remove-player :player-3)
+                           (match/remove-player :player-4))
         infinity #?(:clj Double/POSITIVE_INFINITY :cljs js/Infinity)
         invalid-messages
         [(assoc snapshot :room {:members {}})
@@ -244,6 +259,62 @@
          (update-in snapshot [:world :players player-id] assoc :recover-cooldown-left -1)
          (update-in snapshot [:world :players player-id] assoc :recover-buffered? nil)
          (update-in snapshot [:world :players player-id] assoc :recover-buffered? true)
+         (update-in snapshot [:world :players player-id] dissoc :grenade-cooldown-left)
+         (update-in snapshot [:world :players player-id] assoc :grenade-cooldown-left -0.1)
+         (update-in snapshot [:world :players player-id] assoc :grenade-cooldown-left 13.5)
+         (update-in snapshot [:world :players player-id] assoc :grenade-cooldown-left infinity)
+         (update snapshot :world dissoc :projectiles)
+         (update snapshot :world dissoc :next-event-id)
+         (assoc-in snapshot [:world :projectiles] nil)
+         (assoc-in snapshot [:world :projectiles] (list sample-grenade))
+         (assoc-in snapshot [:world :next-event-id] 0)
+         (assoc-in snapshot [:world :next-event-id] -1)
+         (assoc-in snapshot [:world :next-event-id] 1.5)
+         (assoc-in snapshot [:world :next-event-id] nil)
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(dissoc sample-grenade :radius)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :extra true)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :kind :nova)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :radius 5)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :lifetime-seconds-left 0)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :lifetime-seconds-left 1.6)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 1)
+             (assoc-in [:world :projectiles] [sample-grenade]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :id 0)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles]
+                       [sample-grenade (assoc sample-grenade :owner-id :player-2)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles]
+                       [sample-grenade (assoc sample-grenade :id 2)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :projectiles] [(assoc sample-grenade :owner-id :player-99)]))
+         (-> snapshot
+             (assoc-in [:world :next-event-id] 3)
+             (assoc-in [:world :players player-id :lifecycle] :respawning)
+             (assoc-in [:world :players player-id :respawn-seconds-left] 2)
+             (assoc-in [:world :players player-id :protection-seconds-left] 0)
+             (assoc-in [:world :projectiles] [sample-grenade]))
+         (assoc snapshot :world (assoc waiting-world :next-event-id 2 :projectiles [sample-grenade]))
+         (assoc snapshot :world (assoc countdown-world :next-event-id 2 :projectiles [sample-grenade]))
+         (assoc snapshot :world (assoc finished-world :next-event-id 2 :projectiles [sample-grenade]))
          (assoc-in snapshot [:world :players "player-1"]
                    (get-in snapshot [:world :players player-id]))]]
     (testing "the current game factory scene is a complete snapshot"
@@ -271,6 +342,14 @@
                (assoc-in [:world :match :contenders player-id :accumulated-percentage]
                          56.00000000000001)))
           "a full E cooldown, an E buffered during a dash and fractional percentages are valid")
+      (is (protocol/snapshot-message?
+           (-> snapshot
+               (update-in [:world :players player-id] assoc :grenade-cooldown-left 13)
+               (assoc-in [:world :next-event-id] 2)
+               (assoc-in [:world :projectiles] [sample-grenade])))
+          "a full R cooldown and one live grenade below next-event-id are valid in running")
+      (is (protocol/snapshot-message? (assoc snapshot :world finished-world))
+          "a finished world with empty projectiles is valid")
       (is (nil? (:drop-through-platform-id
                  (get-in snapshot [:world :players player-id])))
           "the valid nullable platform state remains present in factory players"))

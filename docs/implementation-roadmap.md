@@ -2,11 +2,12 @@
 
 ## Status and scope
 
-**75 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**76 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
-(percentage recovery) and 76 (unified combat) are complete; 73 (match-scoped
-timers) was skipped; checkpoints 77–87 (grenade, Nova, ledge recovery,
-attribution, and their monochrome presentation) are planned and pending. The target is a
+(percentage recovery), 76 (unified combat) and 77 (Impulse grenade launch and
+lifecycle) are complete; 73 (match-scoped timers) was skipped; checkpoints
+78–87 (grenade detonation, Nova, ledge recovery, attribution, and their
+monochrome presentation) are planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1106,7 +1107,7 @@ can be swept.
 
 ### 77 — Launch Impulse grenades with flight and lifecycle
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Introduce pure `projectile.cljc` for grenade spawn, ballistic
   flight, and lifecycle. Add `:projectiles` and `:next-event-id` to world and exact
   `protocol/snapshot-message?` validation (requiring empty `:projectiles` outside

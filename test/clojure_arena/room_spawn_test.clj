@@ -100,7 +100,7 @@
             "each pure join transition should commit its member and player together")))
     (is (= expected-members (:members final-room)))
     (is (= expected-players (get-in final-room [:world :players])))
-    (is (= #{:blast-bounds :platforms :players :match}
+    (is (= #{:blast-bounds :platforms :players :projectiles :next-event-id :match}
            (set (keys (:world final-room)))))
     (is (= {:id 0 :phase :countdown :countdown-seconds-left 3
             :time-seconds-left 0 :intermission-seconds-left 0 :result nil :contenders {}}

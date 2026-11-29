@@ -1,6 +1,7 @@
 (ns clojure-arena.protocol
   (:require [clojure-arena.game :as game]
             [clojure-arena.match :as match]
+            [clojure-arena.projectile :as projectile]
             #?(:clj [clojure.edn :as edn]
                :cljs [cljs.tools.reader.edn :as edn])
             #?(:cljs [cljs.tools.reader.reader-types :as readers])))
@@ -23,7 +24,9 @@
                      :melee-target-ids :accumulated-percentage :radius :color
                      :dash-ticks-left :dash-cooldown-left :dash-stopped?
                      :antiknockback-seconds-left :antiknockback-cooldown-left
-                     :antiknockback-buffered? :recover-cooldown-left :recover-buffered?})
+                     :antiknockback-buffered? :recover-cooldown-left :recover-buffered?
+                     :grenade-cooldown-left})
+(def projectile-fields #{:id :kind :owner-id :x :y :vx :vy :radius :lifetime-seconds-left})
 
 (defn player-input? [input]
   (and (map? input)
@@ -128,6 +131,11 @@
          (boolean? buffered?)
          (or (not buffered?) (pos? (:dash-ticks-left player 0))))))
 
+(defn- grenade-state? [player]
+  (let [cooldown (:grenade-cooldown-left player)]
+    (and (finite-number? cooldown)
+         (<= 0 cooldown projectile/grenade-cooldown))))
+
 (defn- player? [player semisolid-platform-ids]
   (let [drop-through-id (:drop-through-platform-id player)]
     (and (map? player)
@@ -136,6 +144,7 @@
          (dash-state? player)
          (antiknockback-state? player)
          (recover-state? player)
+         (grenade-state? player)
          (every? finite-number?
                  (map player [:x :y :spawn-x :spawn-y :vx :vy :knockback-vx :knockback-vy
                               :melee-cooldown-left :accumulated-percentage
@@ -244,6 +253,29 @@
                           (result-state? result contenders time-seconds-left))
            false))))
 
+(defn- projectile? [projectile players match-state next-event-id]
+  (let [id (:id projectile)
+        owner-id (:owner-id projectile)
+        owner (get players owner-id)
+        contender (get-in match-state [:contenders owner-id])
+        life (:lifetime-seconds-left projectile)]
+    (and (map? projectile)
+         (= projectile-fields (set (keys projectile)))
+         (safe-nonnegative-integer? id)
+         (pos? id)
+         (< id next-event-id)
+         (= :grenade (:kind projectile))
+         (player-id? owner-id)
+         (= :active (:lifecycle owner))
+         (some? contender)
+         (not (:forfeited? contender))
+         (every? finite-number? (map projectile [:x :y :vx :vy]))
+         (finite-number? (:radius projectile))
+         (== projectile/grenade-radius (:radius projectile))
+         (finite-number? life)
+         (pos? life)
+         (<= life projectile/grenade-lifetime))))
+
 (defn snapshot-message? [message]
   (and (map? message)
        (= #{:type :tick :world} (set (keys message)))
@@ -252,6 +284,9 @@
        (let [world (:world message)
              platforms (when (map? world) (:platforms world))
              players (when (map? world) (:players world))
+             projectiles (when (map? world) (:projectiles world))
+             next-event-id (when (map? world) (:next-event-id world))
+             match-state (when (map? world) (:match world))
              platform-ids (when (vector? platforms)
                             (set (map :id platforms)))
              semisolid-platform-ids (when (vector? platforms)
@@ -259,7 +294,8 @@
                                                 (filter #(= :semisolid (:type %))
                                                         platforms))))]
          (and (map? world)
-              (= #{:blast-bounds :platforms :players :match} (set (keys world)))
+              (= #{:blast-bounds :platforms :players :projectiles :next-event-id :match}
+                 (set (keys world)))
               (blast-bounds? (:blast-bounds world))
               (vector? platforms)
               (every? platform? platforms)
@@ -268,7 +304,15 @@
               (<= (count players) 4)
               (every? player-id? (keys players))
               (every? #(player? % semisolid-platform-ids) (vals players))
-              (match-state? (:match world) players)))))
+              (safe-nonnegative-integer? next-event-id)
+              (pos? next-event-id)
+              (vector? projectiles)
+              (match-state? match-state players)
+              (if (= :running (:phase match-state))
+                (and (every? #(projectile? % players match-state next-event-id) projectiles)
+                     (= (count projectiles) (count (set (map :id projectiles))))
+                     (= (count projectiles) (count (set (map :owner-id projectiles)))))
+                (empty? projectiles))))))
 
 (defn decode [text]
   (let [reader #?(:clj (java.io.PushbackReader. (java.io.StringReader. text))

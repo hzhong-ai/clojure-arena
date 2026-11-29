@@ -79,7 +79,7 @@
              (set (keys (:inputs-by-player after-first)))))
       (is (= (set tokens) (set (:connection-tokens snapshot-effect))))
       (is (= #{:type :tick :world} (set (keys snapshot))))
-      (is (= #{:blast-bounds :platforms :players :match}
+      (is (= #{:blast-bounds :platforms :players :projectiles :next-event-id :match}
              (set (keys (:world snapshot)))))
       (is (= snapshot decoded))
       (is (protocol/snapshot-message? decoded))

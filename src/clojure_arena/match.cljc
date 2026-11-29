@@ -1,5 +1,6 @@
 (ns clojure-arena.match
-  (:require [clojure-arena.game :as game]))
+  (:require [clojure-arena.game :as game]
+            [clojure-arena.projectile :as projectile]))
 
 (def countdown-duration 3)
 (def duration 180)
@@ -79,8 +80,10 @@
   (if (= :running (get-in world [:match :phase]))
     (if-let [result (result-for (get-in world [:match :contenders])
                                (get-in world [:match :time-seconds-left]))]
-      (update world :match assoc :phase :finished :result result
-              :intermission-seconds-left intermission-duration)
+      (-> world
+          (assoc :projectiles [])
+          (update :match assoc :phase :finished :result result
+                  :intermission-seconds-left intermission-duration))
       world)
     world))
 
@@ -92,6 +95,7 @@
                 world)]
     (-> world
         (update :players dissoc player-id)
+        (update :projectiles projectile/remove-for-owner player-id)
         reconcile-entrants
         finish-if-decided)))
 
@@ -109,6 +113,7 @@
                          players)]
     (assoc world
            :players players
+           :projectiles []
            :match {:id (inc (get-in world [:match :id]))
                    :phase :running
                    :countdown-seconds-left 0
@@ -152,7 +157,8 @@
                                                                 (:spawn-y player))
                                                :lifecycle :waiting :stocks 0)]))
                       players)))
-      (assoc :match (assoc initial-match :id (get-in world [:match :id])))
+      (assoc :projectiles []
+             :match (assoc initial-match :id (get-in world [:match :id])))
       reconcile-entrants))
 
 (defn- step-finished [world dt]

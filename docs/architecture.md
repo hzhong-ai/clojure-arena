@@ -70,6 +70,9 @@ not resume retired identities.
 | `combat/pending-melee-events` | players → event vector | Pure; packages unresolved active melee strikes as unique-source events |
 | `combat/hit-impulse` | impulse spec, final percentage → `{:dvx :dvy}` | Pure; evaluates one hit's velocity contribution at the target's final tick percentage |
 | `combat/resolve-hits` | players, events, optional resolved IDs → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption |
+| `projectile/make-grenade` | id, owner ID, player → grenade map | Pure; spawns a radius-`6` projectile at `(x + facing*22, y - 8)` without creation-tick flight |
+| `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; advances flight with gravity and removes expired, exited, or non-active-owner grenades |
+| `projectile/remove-for-owner` | projectiles, owner ID → filtered projectiles | Pure; removes a departing player ID's projectiles without detonation |
 | `protocol/read-client-message` | text/binary frame → input or error/reply | Safe EDN decoding; exact one-value contract, no evaluation |
 | `protocol/merge-pending-input` | pending input, new input → merged input | Pure; latest direction, OR of one-shot actions |
 | `protocol/snapshot-message?` | candidate → truthy/falsey | Pure; exact schemas, finite values and valid identities |
@@ -105,11 +108,16 @@ For a running tick:
 2. Decrement active protection and ability/melee cooldowns, resolve buffered/new
    Q and E before movement, update facing, select at most one eligible offensive
    action via `combat/select-offensive-action` (`:nova > :grenade > :melee`),
-   choose one locomotion step (drop, jump, or dash), apply acceleration,
+   ending spawn protection on an accepted grenade cast, choose one locomotion
+   step (drop, jump, or dash), apply acceleration,
    friction and gravity, then sweep surfaces and corners. Supported top contact
    unlocks spawn and restores one air jump. Drop ignores only its stored platform.
-3. Resolve whole-circle blast-bound exits, consuming one stock before combat.
-   Freeze the resulting players for every newly accepted melee sequence.
+3. Resolve whole-circle blast-bound exits, consuming one stock before combat and
+   excluding exiting casters from spawning new grenades. Advance pre-existing
+   grenades with `projectile/step-projectiles` (removing expired, bounds-exited,
+   or non-active-owner grenades without detonation) and spawn newly cast
+   grenades deterministically with monotonic `:next-event-id`. Freeze the
+   resulting players for every newly accepted melee sequence.
    Inactive and immune (spawn-protected or dashing) targets are excluded. A miss
    or immune attempt consumes its sequence and cooldown too.
 4. Build pending source events via `combat/pending-melee-events` and resolve
@@ -119,7 +127,9 @@ For a running tick:
    Q is active), sum impulses by axis, and record resolved markers together. The
    added velocity moves the target on the next tick.
 5. Capture current contender scores, decrement the running clock and resolve
-   last-contender results before time-limit ranking. Capture a result only once.
+   last-contender results before time-limit ranking. Capture a result and clear
+   live projectiles to `[]` on match finish (departures remove owned grenades
+   by player ID via `projectile/remove-for-owner`). Capture a result only once.
 6. Commit world, increment room tick and consume one-shot input while retaining
    direction. Capture the snapshot for current members and publish after commit.
    Match transitions do not add a scheduler or reset connection IDs.

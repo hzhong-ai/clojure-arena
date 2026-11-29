@@ -78,8 +78,8 @@ The browser sends exactly `{:type :input :horizontal -1|0|1 :jump? boolean
 :drop? boolean :attack? boolean :dash? boolean :antiknockback? boolean
 :recover? boolean :grenade? boolean :nova? boolean}` on fresh control events,
 without waiting for RAF. The five ability flags are intentions from Shift
-(either key), Q, E, R and F; they carry no effect values, and the simulation
-does not act on them yet. It never sends an identity or connection token. Before admission, the
+(either key), Q, E, R and F; they carry no effect values, and only F has no
+gameplay effect yet. It never sends an identity or connection token. Before admission, the
 transport coalesces the latest direction and ORs pending one-shot actions.
 Closing or replacing the socket clears this buffer.
 
@@ -109,10 +109,10 @@ The admitted display renders committed snapshots.
 
 Every tick with members captures one effect with `:connection-tokens` and an
 exact `{:type :snapshot :tick n :world ...}` message from the same next room.
-Only world data crosses the wire: exactly `:blast-bounds`, `:platforms`, `:players`
-and `:match`, validated
+Only world data crosses the wire: exactly `:blast-bounds`, `:platforms`, `:players`,
+`:projectiles`, `:next-event-id` and `:match`, validated
 with exact record keys, finite numeric fields, unique platform IDs, and valid
-player/drop/target identities. Private tokens stay in delivery metadata.
+player/drop/target/projectile identities. Private tokens stay in delivery metadata.
 
 The post-commit watch submits snapshots to `publication/publish!`. Its bounded
 one-item queue replaces an older pending snapshot; the publication worker
@@ -181,14 +181,22 @@ active dash). Q state is `:antiknockback-seconds-left` (finite 0–5, nonzero on
 for active bodies), `:antiknockback-cooldown-left` (finite 0–10) and
 `:antiknockback-buffered?` (true only during an active dash). E state is
 `:recover-cooldown-left` (finite 0–12) and `:recover-buffered?` (true only
-during an active dash). Percentages are finite nonnegative numbers and may be
+during an active dash). Grenade state is `:grenade-cooldown-left` (finite 0–13).
+Percentages are finite nonnegative numbers and may be
 fractional. Neither
 stock loss nor elimination removes membership or snapshot delivery. Only
 socket retirement removes the body record and frees its color.
 
 ## Public match snapshots
 
-The exact world fields are `:blast-bounds`, `:platforms`, `:players` and `:match`.
+The exact world fields are `:blast-bounds`, `:platforms`, `:players`,
+`:projectiles`, `:next-event-id` (positive safe integer) and `:match`.
+Live `:projectiles` must be empty outside `:running` (including `:waiting`,
+`:countdown` and `:finished`). In `:running`, each projectile has exact fields
+`:id` (positive safe integer strictly below `:next-event-id`), `:kind`
+(`:grenade`), `:owner-id` (active nonforfeited contender ID), finite `:x`, `:y`,
+`:vx`, `:vy`, `:radius` (`6`), and `:lifetime-seconds-left` (`0 < life <= 1.5`),
+with unique `:id`s and at most one live grenade per owner.
 See [Matches](matches.md) for the exact phase/roster/result contract. Waiting
 records retain ownership in snapshots with zero stocks, whereas eliminated
 contenders remain in the fixed roster. A forfeited contender may outlive its

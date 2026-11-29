@@ -242,7 +242,27 @@
         (set! (.-textAlign context) previous-align)
         (set! (.-textBaseline context) previous-baseline)))))
 
-(defn draw-world [canvas {:keys [platforms players match]}]
+(defn draw-projectile
+  "Draws a neutral projectile circle without altering surrounding Canvas state."
+  [canvas {:keys [x y radius]}]
+  (let [context (.getContext canvas "2d")
+        previous-fill (.-fillStyle context)
+        previous-stroke (.-strokeStyle context)
+        previous-width (.-lineWidth context)]
+    (try
+      (set! (.-fillStyle context) "#f2f2f2")
+      (set! (.-strokeStyle context) "#9c9c9c")
+      (set! (.-lineWidth context) 1.5)
+      (.beginPath context)
+      (.arc context x y radius 0 (* 2 js/Math.PI))
+      (.fill context)
+      (.stroke context)
+      (finally
+        (set! (.-fillStyle context) previous-fill)
+        (set! (.-strokeStyle context) previous-stroke)
+        (set! (.-lineWidth context) previous-width)))))
+
+(defn draw-world [canvas {:keys [platforms players projectiles match]}]
   (let [controlled-id (controlled-player-id)]
     (draw-background canvas)
     (doseq [platform platforms] (draw-platform canvas platform))
@@ -252,7 +272,9 @@
       (draw-player canvas player)
       (draw-antiknockback-cue canvas player)
       (when (= player-id controlled-id)
-        (draw-controlled-player-label canvas player)))))
+        (draw-controlled-player-label canvas player)))
+    (doseq [projectile projectiles]
+      (draw-projectile canvas projectile))))
 
 (defn player-state-label [player]
   (case (:lifecycle player :active)
@@ -287,6 +309,11 @@
     (str "E en " (js/Math.ceil (:recover-cooldown-left player)) " s")
     :else "E lista"))
 
+(defn grenade-label [player]
+  (if (pos? (:grenade-cooldown-left player 0))
+    (str "R en " (js/Math.ceil (:grenade-cooldown-left player)) " s")
+    "R lista"))
+
 (defn format-percentage
   "Shows at most one decimal and drops a trailing .0; the stored value keeps full precision."
   [percentage]
@@ -318,18 +345,20 @@
         state (.createElement js/document "span")
         dash (.createElement js/document "span")
         antiknockback (.createElement js/document "span")
-        recover (.createElement js/document "span")]
+        recover (.createElement js/document "span")
+        grenade (.createElement js/document "span")]
     (set! (.-className row) "player-row")
     (set! (.-className swatch) "player-swatch")
     (.setAttribute swatch "aria-hidden" "true")
     (set-text! label (name player-id))
-    (doseq [element [swatch label percentage stocks state dash antiknockback recover]]
+    (doseq [element [swatch label percentage stocks state dash antiknockback recover grenade]]
       (.appendChild row element))
     {:row row :swatch swatch :label label :percentage percentage
-     :stocks stocks :state state :dash dash :antiknockback antiknockback :recover recover}))
+     :stocks stocks :state state :dash dash :antiknockback antiknockback :recover recover
+     :grenade grenade}))
 
 (defn- update-player-row! [entry player-id player match controlled-id]
-  (let [{:keys [row swatch percentage stocks state dash antiknockback recover]} entry
+  (let [{:keys [row swatch percentage stocks state dash antiknockback recover grenade]} entry
         color (:color player)
         controlled? (= player-id controlled-id)
         row-class (str "player-row" (when controlled? " player-row-local"))
@@ -348,6 +377,7 @@
     (set-text! dash (dash-label player))
     (set-text! antiknockback (antiknockback-label player))
     (set-text! recover (recover-label player))
+    (set-text! grenade (grenade-label player))
     (assoc entry :color color)))
 
 (defn render-players! [{:keys [players match]}]
