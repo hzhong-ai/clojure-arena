@@ -52,7 +52,7 @@ The initial player falls with controls locked. A resolved supported top landing 
 ## Contact and integration
 
 `move-player` advances the circle center using velocity and seconds. `supported-travel-time` bounds motion along a supported top and lets gravity begin after leaving an edge. `earliest-contact` chooses the earliest contact across eligible platform surfaces, using stable ID order for exact time ties. `platform-contact` checks overlap and swept contact against each rectangle's faces and rounded corners; `resolve-contact` removes inward total normal velocity and projects the retained
-received vector with the same contact normal. `collide-platforms` allows up to four contacts per tick and uses a `1e-9` tolerance.
+received vector with the same contact normal. `collide-platforms-with-segments` allows up to four contacts per tick, uses a `1e-9` tolerance, and returns `{:player ... :segments [...]}` where `:segments` holds the transient collision-resolved piecewise `[0, 1]` movement segments (never persisted in world snapshots) so grenades sweep against actual deflected paths; `collide-platforms` returns the resolved player alone.
 
 The world contains the main solid plus three neutral outlined semisolids; constructed solid collections share the same four-contact budget. Any solid or semisolid flat top supports jumping. See [Architecture](architecture.md) for ownership and [Simulation verification](simulation-verification.md) for checks.
 

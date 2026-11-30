@@ -42,11 +42,11 @@
                (dissoc grenade :x :y)))
         (is (close-to? (+ 300 (* sign 22)) (:x grenade)))
         (is (close-to? 76 (:y grenade))))))
-  (testing "flight follows projectile gravity and passes through platforms and players"
-    (let [wall {:id :wall :type :solid :x 325 :y 0 :width 16 :height 100}
+  (testing "flight follows projectile gravity and passes rising through semisolids"
+    (let [overhead {:id :overhead :type :semisolid :x 315 :y 68 :width 40 :height 8}
           world (scene {:caster (body 300 :facing :right)
-                        :bystander (body 338)}
-                       :platforms [floor wall])
+                        :bystander (body 600)}
+                       :platforms [floor overhead])
           cast-world (game/step world {:caster {:grenade? true}} dt)
           flight-1 (game/step cast-world {} dt)
           flight-2 (game/step flight-1 {} dt)
@@ -65,21 +65,27 @@
       (is (close-to? expected-vy2 (:vy g2)))
       (is (close-to? expected-x2 (:x g2)))
       (is (close-to? expected-y2 (:y g2)))
-      (is (zero? (get-in flight-2 [:players :bystander :accumulated-percentage]))
-          "until checkpoint 78 grenades pass through platforms and players without detonating"))))
+      (is (zero? (get-in flight-2 [:players :bystander :accumulated-percentage]))))))
 
-(deftest grenade-expires-after-exactly-60-flight-ticks-without-detonation
-  (let [world (scene {:caster (body 300 :facing :right)
-                      :bystander (body 800)})
+(deftest grenade-detonates-on-expiry-at-60th-flight-tick
+  (let [caster-floor {:id :caster-floor :type :solid :x 0 :y 100 :width 340 :height 16}
+        far-floor {:id :far-floor :type :solid :x 750 :y 400 :width 300 :height 16}
+        world (scene {:caster (body 300 :facing :right)
+                      :near (assoc (body 850) :y 384)
+                      :far (assoc (body 910) :y 384)}
+                     :platforms [caster-floor far-floor])
         worlds (vec (run-ticks world (cons {:caster {:grenade? true}} (repeat 62 {}))))
         at-59 (nth worlds 60)
         at-60 (nth worlds 61)]
     (is (= 1 (count (:projectiles (nth worlds 1)))))
     (is (= 1 (count (:projectiles at-59))))
     (is (close-to? dt (get-in at-59 [:projectiles 0 :lifetime-seconds-left])))
-    (is (empty? (:projectiles at-60)) "removed on the 60th flight tick")
-    (is (zero? (get-in at-60 [:players :bystander :accumulated-percentage])))
-    (is (zero? (get-in at-60 [:players :bystander :knockback-vx])))))
+    (is (zero? (get-in at-59 [:players :near :accumulated-percentage])))
+    (is (empty? (:projectiles at-60)) "detonated and removed on the 60th flight tick")
+    (is (= 35 (get-in at-60 [:players :near :accumulated-percentage])))
+    (is (pos? (get-in at-60 [:players :near :knockback-vx])))
+    (is (zero? (get-in at-60 [:players :far :accumulated-percentage])))
+    (is (zero? (get-in at-60 [:players :far :knockback-vx])))))
 
 (deftest cooldown-lasts-520-ticks-and-locked-or-dashing-requests-spend-nothing
   (let [world (scene {:caster (body 300 :facing :right)})
@@ -133,6 +139,7 @@
         live-r (-> (duel {})
                    (game/step {:caster {:grenade? true}} dt)
                    (assoc-in [:players :caster :grenade-cooldown-left] 0)
+                   (assoc-in [:projectiles 0 :x] 500)
                    (game/step {:caster {:grenade? true :attack? true}} dt))]
     (is (= 1 (count (:projectiles with-r))))
     (is (zero? (get-in with-r [:players :caster :melee-strike-id])))

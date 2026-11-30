@@ -4,6 +4,12 @@
 (def melee-knockback-config
   {:base-impulse 200 :percentage-scale 3})
 (def offensive-priority [:nova :grenade :melee])
+(def radial-upward-bias 0.35)
+(def radial-falloff-factor 0.4)
+
+(defn sqrt [value]
+  #?(:clj (Math/sqrt value)
+     :cljs (js/Math.sqrt value)))
 
 (defn select-offensive-action
   "Returns at most one eligible offensive action keyword using Nova > grenade >
@@ -50,6 +56,63 @@
                      falloff)]
     {:dvx (* dir-x magnitude)
      :dvy (* dir-y magnitude)}))
+
+(defn radial-impulse-spec
+  "Computes radial upward-biased impulse parameters for a blast centered at
+  `center`. When `d` is zero, falls back to the owner's facing launch vector
+  without division by zero."
+  [center target owner-facing
+   {:keys [radius base-impulse percentage-scale falloff-factor]
+    :or {falloff-factor radial-falloff-factor}}]
+  (let [dx (- (:x target) (:x center))
+        dy (- (:y target) (:y center))
+        d (sqrt (+ (* dx dx) (* dy dy)))]
+    (if (<= d 1e-12)
+      (let [sign (if (= :left owner-facing) -1 1)]
+        {:base-impulse base-impulse
+         :percentage-scale percentage-scale
+         :dir-x (* 0.8 sign)
+         :dir-y -0.6
+         :falloff 1})
+      (let [biased-y (- dy (* radial-upward-bias d))
+            length (sqrt (+ (* dx dx) (* biased-y biased-y)))
+            falloff (- 1 (* falloff-factor (/ d radius)))]
+        {:base-impulse base-impulse
+         :percentage-scale percentage-scale
+         :dir-x (/ dx length)
+         :dir-y (/ biased-y length)
+         :falloff falloff}))))
+
+(defn radial-blast-event
+  "Builds one radial explosion source event for active non-owner targets
+  within inclusive center-to-center `radius`."
+  [{:keys [source-id source-kind owner-id center radius percentage
+           base-impulse percentage-scale falloff-factor]
+    :or {falloff-factor radial-falloff-factor}}
+   players]
+  (let [owner-facing (:facing (get players owner-id) :right)
+        radius-sq (* radius radius)
+        spec-config {:radius radius
+                     :base-impulse base-impulse
+                     :percentage-scale percentage-scale
+                     :falloff-factor falloff-factor}
+        hits (->> players
+                  (sort-by (comp pr-str key))
+                  (keep (fn [[target-id target]]
+                          (when (and (not= target-id owner-id)
+                                     (active-target? target))
+                            (let [dx (- (:x target) (:x center))
+                                  dy (- (:y target) (:y center))]
+                              (when (<= (+ (* dx dx) (* dy dy)) radius-sq)
+                                {:target-id target-id
+                                 :percentage percentage
+                                 :impulse (radial-impulse-spec
+                                            center target owner-facing spec-config)})))))
+                  vec)]
+    {:source-id source-id
+     :source-kind source-kind
+     :owner-id owner-id
+     :hits hits}))
 
 (defn melee-knockback-impulse
   ([facings post-hit-percentage]

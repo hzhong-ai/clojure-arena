@@ -2,11 +2,11 @@
 
 ## Status and scope
 
-**76 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**77 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
-(percentage recovery), 76 (unified combat) and 77 (Impulse grenade launch and
-lifecycle) are complete; 73 (match-scoped timers) was skipped; checkpoints
-78–87 (grenade detonation, Nova, ledge recovery, attribution, and their
+(percentage recovery), 76 (unified combat), 77 (Impulse grenade launch) and 78
+(swept grenade contacts and detonations) are complete; 73 (match-scoped timers)
+was skipped; checkpoints 79–87 (attribution, Nova, ledge recovery, and their
 monochrome presentation) are planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
@@ -1133,7 +1133,7 @@ can be swept.
 
 ### 78 — Sweep grenade contacts and detonate impulse blasts
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Return transient per-tick collision-resolved piecewise movement
   segments from `collide-platforms` (not persisted in snapshots). Extend `projectile.cljc`
   to sweep pre-existing grenades over `[0, dt]` against strict radius-`6` blast-bounds

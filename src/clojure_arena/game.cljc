@@ -328,46 +328,93 @@
        (= :solid (get-in contact [:platform :type]))
        (< (* (:nx contact) dash-direction) (- contact-epsilon))))
 
+(defn- stationary-segment [u0 u1 {:keys [x y radius]}]
+  {:t0 u0 :t1 u1 :x0 x :y0 y :x1 x :y1 y :radius radius})
+
+(defn collide-platforms-with-segments
+  "Sweeps one tick of motion and returns {:player ... :segments [...]} where
+  `:segments` records the collision-resolved piecewise path over normalized
+  [0, 1] tick time. With a dash direction, a solid contact opposing it stops
+  dash travel and consumes the rest of this tick's movement."
+  ([player platforms dt]
+   (collide-platforms-with-segments player platforms dt nil))
+  ([player platforms dt dash-direction]
+   (if-not (pos? dt)
+     {:player player :segments [(stationary-segment 0 1 player)]}
+     (loop [player player
+            elapsed 0
+            remaining-dt dt
+            contacts-left max-contacts-per-tick
+            departing-ids #{}
+            segments []]
+       (if (or (zero? contacts-left) (not (pos? remaining-dt)))
+         {:player player
+          :segments (cond-> segments
+                      (or (pos? remaining-dt) (empty? segments))
+                      (conj (stationary-segment (/ elapsed dt) 1 player)))}
+         (let [support (supporting-platform player platforms)
+               travel-dt (if support
+                           (supported-travel-time player support remaining-dt)
+                           remaining-dt)
+               proposed (move-player player travel-dt)]
+           (if-let [contact (earliest-contact player proposed platforms departing-ids)]
+             (let [used-dt (* travel-dt (:time contact))
+                   u0 (/ elapsed dt)
+                   u1 (min 1 (/ (+ elapsed used-dt) dt))
+                   resolved (resolve-contact player contact)
+                   landed (if (grounded? resolved (:platform contact))
+                            (assoc resolved :air-jumps-left 1 :spawn-locked? false)
+                            resolved)
+                   segments (cond-> segments
+                              (pos? used-dt)
+                              (conj {:t0 u0 :t1 u1
+                                     :x0 (:x player) :y0 (:y player)
+                                     :x1 (:x resolved) :y1 (:y resolved)
+                                     :radius (:radius player)}))]
+               (if (blocks-dash? contact dash-direction)
+                 {:player (assoc landed :dash-stopped? true)
+                  :segments (cond-> segments
+                              (or (< u1 1) (empty? segments))
+                              (conj (stationary-segment u1 1 landed)))}
+                 (recur landed
+                        (+ elapsed used-dt)
+                        (- remaining-dt used-dt)
+                        (dec contacts-left)
+                        #{}
+                        segments)))
+             (let [u0 (/ elapsed dt)
+                   u1 (min 1 (/ (+ elapsed travel-dt) dt))
+                   segments (cond-> segments
+                              (pos? travel-dt)
+                              (conj {:t0 u0 :t1 u1
+                                     :x0 (:x player) :y0 (:y player)
+                                     :x1 (:x proposed) :y1 (:y proposed)
+                                     :radius (:radius player)}))]
+               (if (< travel-dt remaining-dt)
+                 (let [fall-dt (- remaining-dt travel-dt)
+                       departing-ids (set (map :id
+                                              (filter #(and (grounded? proposed %)
+                                                            (zero? (supported-travel-time
+                                                                     proposed % fall-dt)))
+                                                      platforms)))]
+                   (recur (assoc proposed :vy (* gravity fall-dt))
+                          (+ elapsed travel-dt)
+                          fall-dt
+                          contacts-left
+                          departing-ids
+                          segments))
+                 {:player proposed
+                  :segments (cond-> segments
+                              (empty? segments)
+                              (conj (stationary-segment 0 1 proposed)))})))))))))
+
 (defn collide-platforms
   "Sweeps one tick of motion. With a dash direction, a solid contact opposing it
   stops dash travel and consumes the rest of this tick's movement."
   ([player platforms dt]
    (collide-platforms player platforms dt nil))
   ([player platforms dt dash-direction]
-   (loop [player player
-          remaining-dt dt
-          contacts-left max-contacts-per-tick
-          departing-ids #{}]
-     (if (or (zero? contacts-left) (not (pos? remaining-dt)))
-       player
-       (let [support (supporting-platform player platforms)
-             travel-dt (if support
-                         (supported-travel-time player support remaining-dt)
-                         remaining-dt)
-             proposed (move-player player travel-dt)]
-         (if-let [contact (earliest-contact player proposed platforms departing-ids)]
-           (let [resolved (resolve-contact player contact)
-                 landed (if (grounded? resolved (:platform contact))
-                          (assoc resolved :air-jumps-left 1 :spawn-locked? false)
-                          resolved)]
-             (if (blocks-dash? contact dash-direction)
-               (assoc landed :dash-stopped? true)
-               (recur landed
-                      (- remaining-dt (* travel-dt (:time contact)))
-                      (dec contacts-left)
-                      #{})))
-           (if (< travel-dt remaining-dt)
-             (let [fall-dt (- remaining-dt travel-dt)
-                   departing-ids (set (map :id
-                                          (filter #(and (grounded? proposed %)
-                                                        (zero? (supported-travel-time
-                                                                 proposed % fall-dt)))
-                                                  platforms)))]
-               (recur (assoc proposed :vy (* gravity fall-dt))
-                      fall-dt
-                      contacts-left
-                      departing-ids))
-             proposed)))))))
+   (:player (collide-platforms-with-segments player platforms dt dash-direction))))
 
 (defn apply-horizontal-friction [vx dt]
   (let [change (* horizontal-friction dt)]
@@ -511,7 +558,7 @@
          antiknockback? false recover? false grenade? false}}
    dt has-live-grenade?]
   (if-not (active-player? player)
-    {:player player :grenade-cast? false}
+    {:player player :grenade-cast? false :segments []}
     (let [player (clear-drop-through player platforms)
           dash-ended? (= 1 (:dash-ticks-left player 0))
           player (-> player (advance-dash dt) (advance-ability-timers dt))
@@ -565,12 +612,13 @@
                                :knockback-vx knockback-vx)
           dash-direction (when (and dashing-now? (not (:dash-stopped? player)))
                            (facing-sign player))
-          final-player (-> moving-player
-                           (update :vy + (* gravity dt))
-                           (collide-platforms platforms dt dash-direction)
-                           (clear-drop-through platforms))]
+          {:keys [player segments]} (collide-platforms-with-segments
+                                      (update moving-player :vy + (* gravity dt))
+                                      platforms dt dash-direction)
+          final-player (clear-drop-through player platforms)]
       {:player final-player
-       :grenade-cast? (= :grenade offensive-action)})))
+       :grenade-cast? (= :grenade offensive-action)
+       :segments segments})))
 
 (defn step-player [player platforms input dt]
   (:player (step-player-with-actions player platforms input dt false)))
@@ -598,17 +646,31 @@
           [projectiles next-event-id]
           (sort-by pr-str grenade-casters)))
 
+(defn- grenade-blast-events [detonations players]
+  (mapv (fn [{:keys [id owner-id x y]}]
+          (combat/radial-blast-event
+            {:source-id [:grenade id]
+             :source-kind :grenade
+             :owner-id owner-id
+             :center {:x x :y y}
+             :radius projectile/grenade-blast-radius
+             :percentage projectile/grenade-hit-percentage
+             :base-impulse projectile/grenade-base-impulse
+             :percentage-scale projectile/grenade-percentage-scale}
+            players))
+        detonations))
+
 (defn step [world inputs-by-player dt]
   (let [players (:players world)
         existing-projectiles (:projectiles world [])
         next-event-id (:next-event-id world 1)
         bounds (:blast-bounds world)
-        {:keys [stepped-players grenade-casters]}
-        (reduce-kv (fn [{:keys [stepped-players grenade-casters]} player-id player]
+        {:keys [stepped-players grenade-casters player-segments]}
+        (reduce-kv (fn [{:keys [stepped-players grenade-casters player-segments]} player-id player]
                      (if (active-player? player)
                        (let [has-live? (projectile/owner-has-live-grenade?
                                          existing-projectiles player-id)
-                             {:keys [player grenade-cast?]}
+                             {:keys [player grenade-cast? segments]}
                              (step-player-with-actions
                                (step-protection player dt)
                                (:platforms world)
@@ -616,21 +678,26 @@
                                dt
                                has-live?)
                              after-ring-out (resolve-ring-out player bounds)
-                             cast? (and grenade-cast? (active-player? after-ring-out))]
+                             survived? (active-player? after-ring-out)
+                             cast? (and grenade-cast? survived?)]
                          {:stepped-players (assoc stepped-players player-id after-ring-out)
-                          :grenade-casters (cond-> grenade-casters cast? (conj player-id))})
-                       {:stepped-players (assoc stepped-players player-id (step-respawn player dt))
-                        :grenade-casters grenade-casters}))
-                   {:stepped-players {} :grenade-casters []}
+                          :grenade-casters (cond-> grenade-casters cast? (conj player-id))
+                          :player-segments (cond-> player-segments
+                                             survived? (assoc player-id segments))})
+                       (let [respawned (step-respawn player dt)]
+                         {:stepped-players (assoc stepped-players player-id respawned)
+                          :grenade-casters grenade-casters
+                          :player-segments (cond-> player-segments
+                                             (active-player? respawned)
+                                             (assoc player-id [(stationary-segment 0 1 respawned)]))})))
+                   {:stepped-players {} :grenade-casters [] :player-segments {}}
                    players)
-        active-owner-ids (into #{}
-                               (keep (fn [[player-id player]]
-                                       (when (active-player? player) player-id)))
-                               stepped-players)
-        advanced-projectiles (projectile/step-projectiles
-                               existing-projectiles active-owner-ids bounds dt)
+        active-owner-ids (set (keys player-segments))
+        {:keys [projectiles detonations]}
+        (projectile/sweep-projectiles existing-projectiles active-owner-ids
+                                    player-segments (:platforms world) bounds dt)
         [live-projectiles next-event-id]
-        (spawn-grenades advanced-projectiles next-event-id grenade-casters stepped-players bounds)
+        (spawn-grenades projectiles next-event-id grenade-casters stepped-players bounds)
         targeted-players
         (reduce-kv
           (fn [result player-id player]
@@ -641,8 +708,12 @@
               (assoc-in result [player-id :melee-target-ids]
                         (melee-target-ids stepped-players player-id))
               result))
-          stepped-players stepped-players)]
-    (cond-> (assoc world :players (apply-melee-hits targeted-players))
+          stepped-players stepped-players)
+        melee-events (combat/pending-melee-events targeted-players)
+        grenade-events (grenade-blast-events detonations targeted-players)
+        {:keys [players]} (combat/resolve-hits targeted-players (into melee-events grenade-events))
+        resolved-players (mark-resolved-melee-strikes players melee-events)]
+    (cond-> (assoc world :players resolved-players)
       (or (contains? world :projectiles)
           (contains? world :next-event-id)
           (seq live-projectiles)

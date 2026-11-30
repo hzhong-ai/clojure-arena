@@ -215,11 +215,27 @@ velocity `(facing*320, -260)` units/s, gravity `600` units/s², and a `1.5` s
 (`60`-flight-tick) lifetime. A newly spawned grenade neither moves nor ages on
 its creation tick.
 
-On later running ticks, `projectile/step-projectiles` advances pre-existing
-grenades with projectile gravity. Until Checkpoint 78, grenades pass through
-platforms and players and expire at 60 flight ticks without detonation; strict
-whole-circle blast-bounds exit (`radius 6`), owner stock loss, owner departure
-(`projectile/remove-for-owner`, keyed by player ID rather than reused color),
-and match finish remove them without detonation. Canvas draws each live grenade
-as a neutral radius-`6` circle (`#f2f2f2` fill, `#9c9c9c` stroke) and the
-retained HUD row displays «R lista» or «R en N s».
+On later running ticks, `projectile/sweep-projectiles` sweeps pre-existing
+grenades over `[0, dt]` against strict radius-`6` blast-bounds exit, solid
+surfaces, descending semisolid tops/upper endpoints, active post-ring-out
+opponents' transient piecewise movement segments (`collide-platforms-with-segments`),
+and lifetime expiry. Earlier or exact-tie blast-bounds exits, owner stock loss,
+owner departure (`projectile/remove-for-owner`, keyed by player ID rather than
+reused color), and match finish remove the grenade without detonation. Otherwise
+the grenade detonates once at its earliest swept contact or expiry, breaking
+exact time ties deterministically by platform/opponent/expiry key and stable
+event ID. Rising traversal and semisolid sides/undersides remain passable; there
+is no bouncing, piercing, cooking, or chain reaction between grenades.
+
+Protected (spawn-protected or dashing) opponents still physically trigger
+detonation on contact without receiving hit effects, while owners never trigger
+or take damage from their own grenade. Each detonation calls
+`combat/radial-blast-event` against the post-movement snapshot with an inclusive
+`100` px center-to-center radius (no platform occlusion), adding `+35`
+percentage points and radial upward-bias impulse
+`normalize(dx, dy - 0.35*d) * (300 + 4P) * (1 - 0.4 * d / 100)`, with full-`K`
+`(0.8*facing-sign, -0.6)` fallback at `d = 0`. Simultaneous melee and grenade
+events resolve together in one `combat/resolve-hits` call, sharing the target's
+final tick percentage independent of iteration order. Canvas draws each live
+grenade as a neutral radius-`6` circle (`#f2f2f2` fill, `#9c9c9c` stroke) and
+the retained HUD row displays «R lista» or «R en N s».

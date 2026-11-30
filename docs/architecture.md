@@ -63,15 +63,19 @@ not resume retired identities.
 | `game/make-player` | body color, spawn X/Y → fresh player | Pure; three stocks, stored spawn, locked neutral motion/combat |
 | `game/step` | world, input by existing player ID, dt → next world | Pure; steps active bodies and inactive timers, resolves exits before hits |
 | `game/step-player` | player, platforms, intention, dt → next player | Pure; facing, cooldown, jump/drop, gravity, motion and swept contacts |
-| `game/collide-platforms` | player, platforms, dt → resolved player | Pure; earliest surface/corner, remaining time and four-contact budget |
+| `game/collide-platforms-with-segments` | player, platforms, dt, optional dash dir → `{:player :segments}` | Pure; sweeps up to 4 contacts and captures transient piecewise `[0, 1]` trajectory segments |
+| `game/collide-platforms` | player, platforms, dt → resolved player | Pure; returns `:player` from `collide-platforms-with-segments` |
 | `game/melee-target-ids` | players, attacker ID → target ID set | Pure; forward center-to-center half-disk of radius 60 |
 | `game/apply-melee-hits` | players → resolved players | Pure; delegates pending melee strikes to `combat/resolve-hits` and updates resolved strike markers |
 | `combat/select-offensive-action` | blocked?, eligible map → action keyword or nil | Pure; picks at most one offensive action per tick (`:nova > :grenade > :melee`) |
 | `combat/pending-melee-events` | players → event vector | Pure; packages unresolved active melee strikes as unique-source events |
 | `combat/hit-impulse` | impulse spec, final percentage → `{:dvx :dvy}` | Pure; evaluates one hit's velocity contribution at the target's final tick percentage |
+| `combat/radial-impulse-spec` | center, target, owner facing, config → impulse spec | Pure; radial upward-bias direction and falloff with `(0.8*facing-sign, -0.6)` fallback at `d = 0` |
+| `combat/radial-blast-event` | blast config, players → event map | Pure; collects inclusive radial targets excluding owner over one shared snapshot |
 | `combat/resolve-hits` | players, events, optional resolved IDs → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption |
 | `projectile/make-grenade` | id, owner ID, player → grenade map | Pure; spawns a radius-`6` projectile at `(x + facing*22, y - 8)` without creation-tick flight |
-| `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; advances flight with gravity and removes expired, exited, or non-active-owner grenades |
+| `projectile/sweep-projectiles` | projectiles, active owner IDs, segments, platforms, bounds, dt → `{:projectiles :detonations}` | Pure; sweeps bounds exit, surfaces, piecewise opponent paths, and expiry into detonations |
+| `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; delegates to `sweep-projectiles` without platforms or opponents |
 | `projectile/remove-for-owner` | projectiles, owner ID → filtered projectiles | Pure; removes a departing player ID's projectiles without detonation |
 | `protocol/read-client-message` | text/binary frame → input or error/reply | Safe EDN decoding; exact one-value contract, no evaluation |
 | `protocol/merge-pending-input` | pending input, new input → merged input | Pure; latest direction, OR of one-shot actions |
@@ -112,20 +116,24 @@ For a running tick:
    step (drop, jump, or dash), apply acceleration,
    friction and gravity, then sweep surfaces and corners. Supported top contact
    unlocks spawn and restores one air jump. Drop ignores only its stored platform.
-3. Resolve whole-circle blast-bound exits, consuming one stock before combat and
-   excluding exiting casters from spawning new grenades. Advance pre-existing
-   grenades with `projectile/step-projectiles` (removing expired, bounds-exited,
-   or non-active-owner grenades without detonation) and spawn newly cast
-   grenades deterministically with monotonic `:next-event-id`. Freeze the
-   resulting players for every newly accepted melee sequence.
-   Inactive and immune (spawn-protected or dashing) targets are excluded. A miss
-   or immune attempt consumes its sequence and cooldown too.
-4. Build pending source events via `combat/pending-melee-events` and resolve
-   them over that shared post-movement, post-ring-out snapshot with
-   `combat/resolve-hits`: sum eligible percentage changes first, evaluate each
-   hit's impulse at the target's final percentage (suppressing new impulses when
-   Q is active), sum impulses by axis, and record resolved markers together. The
-   added velocity moves the target on the next tick.
+3. Resolve whole-circle blast-bound exits, consuming one stock before combat,
+   excluding exiting casters from spawning new grenades, and keeping transient
+   piecewise movement segments only for post-ring-out active bodies. Sweep
+   pre-existing grenades with `projectile/sweep-projectiles` against strict
+   bounds exit, solid/descending-semisolid surfaces, active opponents' segments,
+   and lifetime expiry to produce surviving projectiles and detonations, then
+   spawn newly cast grenades deterministically with monotonic `:next-event-id`.
+   Freeze the resulting players for every newly accepted melee sequence.
+   Inactive and immune (spawn-protected or dashing) targets are excluded from
+   combat hits (while protected bodies still trigger grenades physically). A
+   miss or immune attempt consumes its source/sequence and cooldown too.
+4. Build pending source events via `combat/pending-melee-events` and
+   `combat/radial-blast-event` and resolve them together over that shared
+   post-movement, post-ring-out snapshot with `combat/resolve-hits`: sum eligible
+   percentage changes first, evaluate each hit's impulse at the target's final
+   percentage (suppressing new impulses when Q is active), sum impulses by axis,
+   and record resolved melee markers together. The added velocity moves the
+   target on the next tick.
 5. Capture current contender scores, decrement the running clock and resolve
    last-contender results before time-limit ranking. Capture a result and clear
    live projectiles to `[]` on match finish (departures remove owned grenades
