@@ -126,8 +126,8 @@
         (is (some? (hud/row-for dom "player-3")))
         (is (= ["player-1" "player-3"] (mapv hud/row-id (hud/player-rows dom))))
         (is (not (identical? removed-row (hud/row-for dom "player-3"))))
-        (is (= 11 (:created @counters))
-            "one new row and its ten children are created for the new identity")
+        (is (= 14 (:created @counters))
+            "one new row and its thirteen children are created for the new identity")
         (is (<= (:replace-children @counters) 1)
             "only the changed player list may require a child-list replacement")
         (is (identical? standing-row (first (hud/children standings-container))))
@@ -265,3 +265,29 @@
       (is (= 1 (:text-writes @counters)) "only the attribution field changes")
       (is (= "Eliminaciones: 2 · Autocaídas: 1"
              (.-textContent (:attribution (hud/row-fields (hud/row-for dom "player-1"))))))))))
+
+(deftest nova-charge-updates-only-label-bar-width-and-aria-value
+  (let [dom (hud/make-dom)
+        counters (:counters dom)
+        initial (hud/sample-world)
+        charged (assoc-in initial [:players :player-1 :nova-charge] 17.5)]
+    (with-dom dom (fn []
+      (reset-client!)
+      (client/render-match! initial)
+      (let [fields (hud/row-fields (hud/row-for dom "player-1"))
+            fill (aget (.-children (:nova-bar fields)) 0)]
+        (is (= "Nova 0/100" (.-textContent (:nova fields))))
+        (is (= "0%" (.-width (.-style fill))))
+        (hud/reset-counters! counters)
+        (client/render-match! initial)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters))
+        (client/render-match! charged)
+        (is (= 1 (:text-writes @counters)))
+        (is (= 1 (:style-writes @counters)))
+        (is (= 1 (:attribute-writes @counters)))
+        (is (= "Nova 17.5/100" (.-textContent (:nova fields))))
+        (is (= "17.5" (.getAttribute (:nova-bar fields) "aria-valuenow")))
+        (is (= "17.5%" (.-width (.-style fill))))
+        (hud/reset-counters! counters)
+        (client/render-match! charged)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters)))))))

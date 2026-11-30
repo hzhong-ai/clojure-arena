@@ -325,14 +325,19 @@
     (attribution-label contender)
     ""))
 
+(defn- format-number-1dp [value]
+  (let [tenths (js/Math.round (* (or value 0) 10))]
+    (if (zero? (mod tenths 10))
+      (str (quot tenths 10))
+      (.toFixed (/ tenths 10) 1))))
+
+(defn nova-charge-label [player]
+  (str "Nova " (format-number-1dp (max 0 (min 100 (or (:nova-charge player) 0)))) "/100"))
+
 (defn format-percentage
   "Shows at most one decimal and drops a trailing .0; the stored value keeps full precision."
   [percentage]
-  (let [tenths (js/Math.round (* (or percentage 0) 10))]
-    (str (if (zero? (mod tenths 10))
-           (quot tenths 10)
-           (.toFixed (/ tenths 10) 1))
-         " %")))
+  (str (format-number-1dp percentage) " %"))
 
 (defn- panel-state-label [player-id player match]
   (case (:phase match)
@@ -358,23 +363,37 @@
         antiknockback (.createElement js/document "span")
         recover (.createElement js/document "span")
         grenade (.createElement js/document "span")
-        attribution (.createElement js/document "span")]
+        attribution (.createElement js/document "span")
+        nova (.createElement js/document "span")
+        nova-bar (.createElement js/document "span")
+        nova-fill (.createElement js/document "span")]
     (set! (.-className row) "player-row")
     (set! (.-className swatch) "player-swatch")
     (.setAttribute swatch "aria-hidden" "true")
+    (set! (.-className nova-bar) "nova-bar")
+    (.setAttribute nova-bar "role" "progressbar")
+    (.setAttribute nova-bar "aria-valuemin" "0")
+    (.setAttribute nova-bar "aria-valuemax" "100")
+    (.setAttribute nova-bar "aria-label" "Carga de Nova")
+    (set! (.-className nova-fill) "nova-bar-fill")
+    (.appendChild nova-bar nova-fill)
     (set-text! label (name player-id))
-    (doseq [element [swatch label percentage stocks state dash antiknockback recover grenade attribution]]
+    (doseq [element [swatch label percentage stocks state dash antiknockback recover grenade attribution nova nova-bar]]
       (.appendChild row element))
     {:row row :swatch swatch :label label :percentage percentage
      :stocks stocks :state state :dash dash :antiknockback antiknockback :recover recover
-     :grenade grenade :attribution attribution}))
+     :grenade grenade :attribution attribution :nova nova :nova-bar nova-bar :nova-fill nova-fill}))
 
 (defn- update-player-row! [entry player-id player match controlled-id]
-  (let [{:keys [row swatch percentage stocks state dash antiknockback recover grenade attribution]} entry
+  (let [{:keys [row swatch percentage stocks state dash antiknockback recover grenade
+                attribution nova nova-bar nova-fill]} entry
         color (:color player)
         controlled? (= player-id controlled-id)
         row-class (str "player-row" (when controlled? " player-row-local"))
-        current (if controlled? "true" "false")]
+        current (if controlled? "true" "false")
+        charge (max 0 (min 100 (or (:nova-charge player) 0)))
+        charge-text (format-number-1dp charge)
+        bar-width (str charge-text "%")]
     (when-not (= row-class (.-className row))
       (set! (.-className row) row-class))
     (when-not (= current (.getAttribute row "aria-current"))
@@ -391,7 +410,12 @@
     (set-text! recover (recover-label player))
     (set-text! grenade (grenade-label player))
     (set-text! attribution (row-attribution-label player-id match))
-    (assoc entry :color color)))
+    (set-text! nova (str "Nova " charge-text "/100"))
+    (when-not (= charge-text (.getAttribute nova-bar "aria-valuenow"))
+      (.setAttribute nova-bar "aria-valuenow" charge-text))
+    (when-not (= bar-width (:nova-width entry))
+      (set! (.-width (.-style nova-fill)) bar-width))
+    (assoc entry :color color :nova-width bar-width)))
 
 (defn render-players! [{:keys [players match]}]
   (when-let [panel (.getElementById js/document "players")]

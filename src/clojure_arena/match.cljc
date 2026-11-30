@@ -1,5 +1,6 @@
 (ns clojure-arena.match
-  (:require [clojure-arena.game :as game]
+  (:require [clojure-arena.combat :as combat]
+            [clojure-arena.game :as game]
             [clojure-arena.projectile :as projectile]))
 
 (def countdown-duration 3)
@@ -137,7 +138,7 @@
   the common pre-loss roster, leaving victory ranking untouched."
   [pre-loss-contenders before-players after-players simulation-tick]
   (reduce-kv
-    (fn [contenders victim-id before-player]
+    (fn [{:keys [contenders credits] :as acc} victim-id before-player]
       (if (and (nonforfeited-contender? pre-loss-contenders victim-id)
                (game/active-player? before-player)
                (not (game/active-player? (get after-players victim-id))))
@@ -149,11 +150,24 @@
                              (<= 0 age attribution-window-ticks)
                              (nonforfeited-contender? pre-loss-contenders last-hit-by))]
           (if credited?
-            (update-in contenders [last-hit-by :eliminations] (fnil inc 0))
-            (update-in contenders [victim-id :self-falls] (fnil inc 0))))
-        contenders))
-    pre-loss-contenders
+            {:contenders (update-in contenders [last-hit-by :eliminations] (fnil inc 0))
+             :credits (update credits last-hit-by (fnil inc 0))}
+            {:contenders (update-in contenders [victim-id :self-falls] (fnil inc 0))
+             :credits credits}))
+        acc))
+    {:contenders pre-loss-contenders :credits {}}
     before-players))
+
+(defn- apply-elimination-charges [world credits]
+  (reduce-kv
+    (fn [result attacker-id credit-count]
+      (if (contains? (:players result) attacker-id)
+        (update-in result [:players attacker-id]
+                   combat/add-nova-charge
+                   (* credit-count combat/nova-elimination-charge))
+        result))
+    world
+    credits))
 
 (defn- step-running [world inputs-by-player dt]
   (let [player-ids (filter #(contender? world %) (keys (:players world)))
@@ -164,11 +178,14 @@
                            world
                            (assoc world :players (select-keys players player-ids)))
         advanced (game/step simulation-world inputs-by-player dt current-tick)
-        attributed-contenders (attribute-ring-outs pre-loss-contenders
-                                                   (:players simulation-world)
-                                                   (:players advanced)
-                                                   current-tick)
-        next-world (assoc advanced :players (merge players (:players advanced)))]
+        {attributed-contenders :contenders :keys [credits]}
+        (attribute-ring-outs pre-loss-contenders
+                             (:players simulation-world)
+                             (:players advanced)
+                             current-tick)
+        next-world (-> advanced
+                       (assoc :players (merge players (:players advanced)))
+                       (apply-elimination-charges credits))]
     (-> next-world
         (assoc-in [:match :simulation-tick] current-tick)
         (assoc-in [:match :contenders]

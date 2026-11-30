@@ -72,7 +72,7 @@ not resume retired identities.
 | `combat/hit-impulse` | impulse spec, final percentage → `{:dvx :dvy}` | Pure; evaluates one hit's velocity contribution at the target's final tick percentage |
 | `combat/radial-impulse-spec` | center, target, owner facing, config → impulse spec | Pure; radial upward-bias direction and falloff with `(0.8*facing-sign, -0.6)` fallback at `d = 0` |
 | `combat/radial-blast-event` | blast config, players → event map | Pure; collects inclusive radial targets excluding owner over one shared snapshot |
-| `combat/resolve-hits` | players, events, optional resolved IDs and simulation tick → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption and hit attribution |
+| `combat/resolve-hits` | players, events, optional resolved IDs and simulation tick → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption, hit attribution and damage-based Nova charge |
 | `projectile/make-grenade` | id, owner ID, player → grenade map | Pure; spawns a radius-`6` projectile at `(x + facing*22, y - 8)` without creation-tick flight |
 | `projectile/sweep-projectiles` | projectiles, active owner IDs, segments, platforms, bounds, dt → `{:projectiles :detonations}` | Pure; sweeps bounds exit, surfaces, piecewise opponent paths, and expiry into detonations |
 | `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; delegates to `sweep-projectiles` without platforms or opponents |
@@ -82,7 +82,7 @@ not resume retired identities.
 | `protocol/snapshot-message?` | candidate → truthy/falsey | Pure; exact schemas, finite values and valid identities |
 | `match/add-player` | world, ID, factory player → world | Pure; waiting ownership; countdown reconciliation |
 | `match/remove-player` | world, ID → world | Pure; capture forfeit before cleanup and result check |
-| `match/step` | world, owned input, dt → world | Pure; phase dispatch, `:simulation-tick` / ring-out attribution, roster simulation, results and resets |
+| `match/step` | world, owned input, dt → world | Pure; phase dispatch, `:simulation-tick`, ring-out attribution and Nova charge, roster simulation, results and resets |
 | `match/result-for` | contenders, remaining time → result or nil | Pure; last-contender priority and score-based ties |
 | `match/ranked-standings` | contenders → ordered vector | Pure; stocks, percentage, forfeits and stable display ID |
 | `room/apply-room-message` | room, trusted message → room/effects envelope | Pure; join/input/tick/leave only; one 0.025-second phase step per tick |
@@ -134,11 +134,13 @@ For a running tick:
    percentage (suppressing new impulses when Q is active), sum impulses by axis,
    record `:last-hit-by` / `:last-hit-tick` for the opponent adding the most
    percentage that tick (tiebreak by smallest numeric `:player-N` suffix),
-   and record resolved melee markers together. The added velocity moves the
-   target on the next tick.
+   accumulate melee/grenade dealt (`+0.5`, capped `+20`/event) and received
+   (`+0.2`, capped `+5`/tick) Nova charge, and record resolved melee markers
+   together. The added velocity moves the target on the next tick.
 5. Attribute ring-outs from the common pre-loss roster (`<= 320` ticks and
-   nonforfeited owner credits `+1` `:eliminations`, otherwise `+1` `:self-falls`),
-   capture current contender scores and `:simulation-tick`, decrement the
+   nonforfeited owner credits `+1` `:eliminations` plus `+15` Nova charge,
+   otherwise `+1` `:self-falls`), capture current contender scores and
+   `:simulation-tick`, decrement the
    running clock and resolve last-contender results before time-limit ranking.
    Capture a result (preserving `:eliminations` and `:self-falls` in
    `:standings` without changing ranking) and clear live projectiles to `[]` on

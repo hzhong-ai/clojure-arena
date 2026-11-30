@@ -182,6 +182,7 @@ for active bodies), `:antiknockback-cooldown-left` (finite 0–10) and
 `:antiknockback-buffered?` (true only during an active dash). E state is
 `:recover-cooldown-left` (finite 0–12) and `:recover-buffered?` (true only
 during an active dash). Grenade state is `:grenade-cooldown-left` (finite 0–13).
+Nova charge is `:nova-charge` (finite 0–100, required to be `0` in `:waiting`).
 Hit-attribution history is `:last-hit-by` and `:last-hit-tick` (either both
 `nil`, or a contender ID distinct from the victim with a nonnegative integer
 tick `<= :simulation-tick` on a non-waiting player).

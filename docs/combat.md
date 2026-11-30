@@ -239,3 +239,31 @@ events resolve together in one `combat/resolve-hits` call, sharing the target's
 final tick percentage independent of iteration order. Canvas draws each live
 grenade as a neutral radius-`6` circle (`#f2f2f2` fill, `#9c9c9c` stroke) and
 the retained HUD row displays «R lista» or «R en N s».
+
+## Nova charge
+
+Each match-scoped player starts with `:nova-charge 0` (`[0, 100]`, validated in
+`protocol/snapshot-message?` and required to be `0` in `:waiting`). There is no
+passive gain over time:
+
+- **Damage dealt (`combat/resolve-hits`):** `+0.5` charge per percentage point
+  actually dealt by melee or grenade (`#{:melee :grenade}`), capped at `+20`
+  per unique `:source-id` event (`+5` per melee target, `+17.5` for a
+  single-target grenade, `+20` for multi-target grenades).
+- **Damage received (`combat/resolve-hits`):** `+0.2` charge per percentage
+  point actually received from melee or grenade, capped at `+5` per tick per
+  victim.
+- **Elimination credit (`match/step`):** `+15` charge per credited ring-out
+  elimination, including credits awarded to already-respawning contenders,
+  always clamped to `[0, 100]`.
+- **Non-contributing interactions:** `Q`-blocked hits still add percentage and
+  therefore grant both dealt and received charge. `E` healing, immune misses
+  (spawn protection or active dash), Nova blast damage, self-falls, forfeits,
+  waiting/countdown/finished ticks, and time passing grant zero charge.
+
+`:nova-charge` belongs to the match session rather than the physical body:
+`step-respawn` preserves it across stock loss, while fresh match starts,
+rematch resets, and new connections (even reusing a freed color) start at `0`.
+Each retained player row displays `client/nova-charge-label` («Nova N/100») and
+a neutral `.nova-bar` meter (`#101010` / `#484848` / `#f2f2f2`), updating DOM
+nodes only when displayed values change.

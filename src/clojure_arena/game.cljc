@@ -44,6 +44,7 @@
    :antiknockback-buffered? false
    :recover-cooldown-left 0 :recover-buffered? false
    :grenade-cooldown-left 0
+   :nova-charge 0
    :last-hit-by nil :last-hit-tick nil})
 
 (def local-player-fixtures
@@ -107,7 +108,8 @@
     (let [remaining (remaining-seconds (:respawn-seconds-left player) dt)]
       (if (zero? remaining)
         (-> (make-player (:color player) (:spawn-x player) (:spawn-y player))
-            (assoc :stocks (:stocks player))
+            (assoc :stocks (:stocks player)
+                   :nova-charge (:nova-charge player 0))
             grant-spawn-protection)
         (assoc player :respawn-seconds-left remaining)))
     player))

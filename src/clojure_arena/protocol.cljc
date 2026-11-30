@@ -1,5 +1,6 @@
 (ns clojure-arena.protocol
-  (:require [clojure-arena.game :as game]
+  (:require [clojure-arena.combat :as combat]
+            [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.projectile :as projectile]
             #?(:clj [clojure.edn :as edn]
@@ -25,7 +26,8 @@
                      :dash-ticks-left :dash-cooldown-left :dash-stopped?
                      :antiknockback-seconds-left :antiknockback-cooldown-left
                      :antiknockback-buffered? :recover-cooldown-left :recover-buffered?
-                     :grenade-cooldown-left :last-hit-by :last-hit-tick})
+                     :grenade-cooldown-left :nova-charge
+                     :last-hit-by :last-hit-tick})
 (def projectile-fields #{:id :kind :owner-id :x :y :vx :vy :radius :lifetime-seconds-left})
 
 (defn player-input? [input]
@@ -136,6 +138,12 @@
     (and (finite-number? cooldown)
          (<= 0 cooldown projectile/grenade-cooldown))))
 
+(defn- nova-state? [player]
+  (let [charge (:nova-charge player)]
+    (and (finite-number? charge)
+         (<= 0 charge combat/nova-charge-max)
+         (or (zero? charge) (not= :waiting (:lifecycle player))))))
+
 (defn- player? [player semisolid-platform-ids]
   (let [drop-through-id (:drop-through-platform-id player)]
     (and (map? player)
@@ -145,6 +153,7 @@
          (antiknockback-state? player)
          (recover-state? player)
          (grenade-state? player)
+         (nova-state? player)
          (every? finite-number?
                  (map player [:x :y :spawn-x :spawn-y :vx :vy :knockback-vx :knockback-vy
                               :melee-cooldown-left :accumulated-percentage

@@ -51,7 +51,7 @@
         class-list #js {}]
     (define-tracked-property! node "textContent" counters :text-writes "" str)
     (define-tracked-property! node "className" counters :class-writes "" str)
-    (doseq [property ["backgroundColor" "color"]]
+    (doseq [property ["backgroundColor" "color" "width"]]
       (define-tracked-property! (.-style node) property counters :style-writes "" normalize-color))
     (doseq [[method f] [["appendChild"
                          (fn [child]
@@ -158,7 +158,9 @@
      :antiknockback (aget fields 6)
      :recover (aget fields 7)
      :grenade (aget fields 8)
-     :attribution (aget fields 9)}))
+     :attribution (aget fields 9)
+     :nova (aget fields 10)
+     :nova-bar (aget fields 11)}))
 
 (defn sample-player [color x]
   (assoc (game/make-player color x 160)

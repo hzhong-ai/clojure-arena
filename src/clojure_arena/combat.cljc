@@ -6,6 +6,21 @@
 (def offensive-priority [:nova :grenade :melee])
 (def radial-upward-bias 0.35)
 (def radial-falloff-factor 0.4)
+(def nova-charge-max 100)
+(def nova-dealt-charge-rate 0.5)
+(def nova-dealt-event-cap 20)
+(def nova-received-charge-rate 0.2)
+(def nova-received-tick-cap 5)
+(def nova-elimination-charge 15)
+(def damage-charge-source-kinds #{:melee :grenade})
+
+(defn clamp-nova-charge [value]
+  (max 0 (min nova-charge-max value)))
+
+(defn add-nova-charge [player delta]
+  (if (and (map? player) (pos? (or delta 0)))
+    (update player :nova-charge #(clamp-nova-charge (+ (or % 0) delta)))
+    player))
 
 (defn sqrt [value]
   #?(:clj (Math/sqrt value)
@@ -235,6 +250,28 @@
           [0 0]
           hits))
 
+(defn- damage-charge-hit? [hit]
+  (and (contains? damage-charge-source-kinds (:source-kind hit))
+       (pos? (:percentage hit 0))))
+
+(defn- dealt-charge-by-owner [hits-by-target]
+  (->> (vals hits-by-target)
+       (mapcat identity)
+       (filter damage-charge-hit?)
+       (group-by :source-id)
+       (sort-by (comp pr-str key))
+       (reduce (fn [totals [_ event-hits]]
+                 (let [owner-id (:owner-id (first event-hits))
+                       event-charge (min nova-dealt-event-cap
+                                         (* (reduce + 0 (map :percentage event-hits))
+                                            nova-dealt-charge-rate))]
+                   (update totals owner-id (fnil + 0) event-charge)))
+               {})))
+
+(defn- received-charge-for-target [hits]
+  (let [total-pct (reduce + 0 (map :percentage (filter damage-charge-hit? hits)))]
+    (min nova-received-tick-cap (* total-pct nova-received-charge-rate))))
+
 (defn- apply-target-hits [target hits simulation-tick]
   (let [final-percentage (reduce + (:accumulated-percentage target 0)
                                  (map #(:percentage % 0) hits))
@@ -248,19 +285,20 @@
                         (update :vx (fnil + 0) dvx)
                         (update :vy (fnil + 0) dvy)
                         (update :knockback-vx (fnil + 0) dvx)
-                        (update :knockback-vy (fnil + 0) dvy))))]
+                        (update :knockback-vy (fnil + 0) dvy))))
+        with-charge (add-nova-charge updated (received-charge-for-target hits))]
     (if attribution-owner
-      (assoc updated
+      (assoc with-charge
              :last-hit-by attribution-owner
              :last-hit-tick simulation-tick)
-      updated)))
+      with-charge)))
 
 (defn resolve-hits
   "Resolves heterogeneous post-movement hit events over one shared snapshot.
   Adds all eligible percentages first, computes each hit's impulse at the
   target's final tick percentage, sums impulses by axis, records hit
-  attribution when `simulation-tick` is provided, and marks every fresh source
-  event resolved."
+  attribution when `simulation-tick` is provided, accumulates damage-based Nova
+  charge, and marks every fresh source event resolved."
   ([players events]
    (resolve-hits players events #{} nil))
   ([players events resolved-source-ids]
@@ -268,11 +306,18 @@
   ([players events resolved-source-ids simulation-tick]
    (let [fresh-events (unique-fresh-events events resolved-source-ids)
          hits-by-target (collect-target-hits players fresh-events)
-         updated-players (reduce-kv (fn [result target-id hits]
-                                      (update result target-id apply-target-hits
-                                              hits simulation-tick))
-                                    players
-                                    hits-by-target)]
+         after-targets (reduce-kv (fn [result target-id hits]
+                                    (update result target-id apply-target-hits
+                                            hits simulation-tick))
+                                  players
+                                  hits-by-target)
+         dealt-charges (dealt-charge-by-owner hits-by-target)
+         updated-players (reduce-kv (fn [result owner-id delta]
+                                      (if (active-target? (get result owner-id))
+                                        (update result owner-id add-nova-charge delta)
+                                        result))
+                                    after-targets
+                                    dealt-charges)]
      {:players updated-players
       :resolved-source-ids (into (set resolved-source-ids)
                                  (map :source-id fresh-events))})))

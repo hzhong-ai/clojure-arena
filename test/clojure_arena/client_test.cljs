@@ -882,6 +882,13 @@
     (is (= "R en 13 s" (client/grenade-label (assoc player :grenade-cooldown-left 12.1))))
     (is (= "R en 1 s" (client/grenade-label (assoc player :grenade-cooldown-left 0.025))))))
 
+(deftest nova-charge-label-formats-one-decimal-without-trailing-zero
+  (let [player (game/make-player "#22d3ee" 0 0)]
+    (is (= "Nova 0/100" (client/nova-charge-label player)))
+    (is (= "Nova 5/100" (client/nova-charge-label (assoc player :nova-charge 5.0))))
+    (is (= "Nova 17.5/100" (client/nova-charge-label (assoc player :nova-charge 17.5))))
+    (is (= "Nova 100/100" (client/nova-charge-label (assoc player :nova-charge 100))))))
+
 (deftest draw-projectile-uses-neutral-tokens-and-restores-canvas-state
   (let [arcs (atom [])
         fills (atom [])

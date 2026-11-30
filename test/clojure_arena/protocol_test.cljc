@@ -263,6 +263,12 @@
          (update-in snapshot [:world :players player-id] assoc :grenade-cooldown-left -0.1)
          (update-in snapshot [:world :players player-id] assoc :grenade-cooldown-left 13.5)
          (update-in snapshot [:world :players player-id] assoc :grenade-cooldown-left infinity)
+         (update-in snapshot [:world :players player-id] dissoc :nova-charge)
+         (update-in snapshot [:world :players player-id] assoc :nova-charge -0.1)
+         (update-in snapshot [:world :players player-id] assoc :nova-charge 100.1)
+         (update-in snapshot [:world :players player-id] assoc :nova-charge infinity)
+         (assoc-in (assoc snapshot :world waiting-world)
+                   [:world :players :player-1 :nova-charge] 10)
          (update snapshot :world dissoc :projectiles)
          (update snapshot :world dissoc :next-event-id)
          (assoc-in snapshot [:world :projectiles] nil)
@@ -366,10 +372,13 @@
           "a full E cooldown, an E buffered during a dash and fractional percentages are valid")
       (is (protocol/snapshot-message?
            (-> snapshot
-               (update-in [:world :players player-id] assoc :grenade-cooldown-left 13)
+               (update-in [:world :players player-id] assoc :grenade-cooldown-left 13 :nova-charge 17.5)
                (assoc-in [:world :next-event-id] 2)
                (assoc-in [:world :projectiles] [sample-grenade])))
-          "a full R cooldown and one live grenade below next-event-id are valid in running")
+          "a full R cooldown, fractional Nova charge, and one live grenade below next-event-id are valid in running")
+      (is (protocol/snapshot-message?
+           (assoc-in snapshot [:world :players player-id :nova-charge] 100))
+          "full 100 Nova charge is valid")
       (is (protocol/snapshot-message? (assoc snapshot :world finished-world))
           "a finished world with empty projectiles is valid")
       (is (protocol/snapshot-message?
