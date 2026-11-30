@@ -2,12 +2,13 @@
 
 ## Status and scope
 
-**77 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**78 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
-(percentage recovery), 76 (unified combat), 77 (Impulse grenade launch) and 78
-(swept grenade contacts and detonations) are complete; 73 (match-scoped timers)
-was skipped; checkpoints 79–87 (attribution, Nova, ledge recovery, and their
-monochrome presentation) are planned and pending. The target is a
+(percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
+(swept grenade contacts and detonations) and 79 (ring-out eliminations and
+self-falls attribution) are complete; 73 (match-scoped timers) was skipped;
+checkpoints 80–87 (Nova charge/blast, ledge recovery, and their monochrome
+presentation) are planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1165,7 +1166,7 @@ blast.
 
 ### 79 — Attribute ring-out eliminations and self-falls
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Count processed running ticks in an integer `:simulation-tick`
   (reset on match start) so attribution age comparisons are exact. Record each player's
   latest tick in which eligible opponent hits increased percentage (selecting the opponent

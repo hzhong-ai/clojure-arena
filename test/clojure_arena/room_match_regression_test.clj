@@ -124,7 +124,7 @@
       (is (= [:last-contender :player-2]
              ((juxt :reason :winner-id) result)))
       (is (= {:color "#22d3ee" :stocks 2 :accumulated-percentage 37
-              :forfeited? true}
+              :eliminations 0 :self-falls 0 :forfeited? true}
              (get-in forfeited [:world :match :contenders :player-1])))
       (is (nil? (get-in forfeited [:world :players :player-1])))
       (is (= result (get-in observer-left [:world :match :result])))

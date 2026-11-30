@@ -157,7 +157,8 @@
      :dash (aget fields 5)
      :antiknockback (aget fields 6)
      :recover (aget fields 7)
-     :grenade (aget fields 8)}))
+     :grenade (aget fields 8)
+     :attribution (aget fields 9)}))
 
 (defn sample-player [color x]
   (assoc (game/make-player color x 160)
@@ -172,14 +173,18 @@
    :match {:id 8
            :phase :running
            :time-seconds-left 59.4
-           :contenders {:player-1 {} :player-2 {}}
+           :simulation-tick 0
+           :contenders {:player-1 {:eliminations 0 :self-falls 0}
+                        :player-2 {:eliminations 0 :self-falls 0}}
            :result {:winner-id :player-1
                     :winner-color "#22d3ee"
                     :reason :last-contender
                     :standings [{:player-id :player-1 :color "#22d3ee" :stocks 2
-                                 :accumulated-percentage 25 :forfeited? false}
+                                 :accumulated-percentage 25
+                                 :eliminations 0 :self-falls 0 :forfeited? false}
                                 {:player-id :player-2 :color "#e11d48" :stocks 1
-                                 :accumulated-percentage 100 :forfeited? true}]}}})
+                                 :accumulated-percentage 100
+                                 :eliminations 0 :self-falls 0 :forfeited? true}]}}})
 
 (defn context [counters]
   (let [ctx #js {:calls (atom []) :stateStack (atom [])}

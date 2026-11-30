@@ -43,7 +43,8 @@
    :antiknockback-seconds-left 0 :antiknockback-cooldown-left 0
    :antiknockback-buffered? false
    :recover-cooldown-left 0 :recover-buffered? false
-   :grenade-cooldown-left 0})
+   :grenade-cooldown-left 0
+   :last-hit-by nil :last-hit-tick nil})
 
 (def local-player-fixtures
   {:player-1 (make-player "#22d3ee" 400 160)
@@ -660,62 +661,73 @@
             players))
         detonations))
 
-(defn step [world inputs-by-player dt]
-  (let [players (:players world)
-        existing-projectiles (:projectiles world [])
-        next-event-id (:next-event-id world 1)
-        bounds (:blast-bounds world)
-        {:keys [stepped-players grenade-casters player-segments]}
-        (reduce-kv (fn [{:keys [stepped-players grenade-casters player-segments]} player-id player]
-                     (if (active-player? player)
-                       (let [has-live? (projectile/owner-has-live-grenade?
-                                         existing-projectiles player-id)
-                             {:keys [player grenade-cast? segments]}
-                             (step-player-with-actions
-                               (step-protection player dt)
-                               (:platforms world)
-                               (get inputs-by-player player-id)
-                               dt
-                               has-live?)
-                             after-ring-out (resolve-ring-out player bounds)
-                             survived? (active-player? after-ring-out)
-                             cast? (and grenade-cast? survived?)]
-                         {:stepped-players (assoc stepped-players player-id after-ring-out)
-                          :grenade-casters (cond-> grenade-casters cast? (conj player-id))
-                          :player-segments (cond-> player-segments
-                                             survived? (assoc player-id segments))})
-                       (let [respawned (step-respawn player dt)]
-                         {:stepped-players (assoc stepped-players player-id respawned)
-                          :grenade-casters grenade-casters
-                          :player-segments (cond-> player-segments
-                                             (active-player? respawned)
-                                             (assoc player-id [(stationary-segment 0 1 respawned)]))})))
-                   {:stepped-players {} :grenade-casters [] :player-segments {}}
-                   players)
-        active-owner-ids (set (keys player-segments))
-        {:keys [projectiles detonations]}
-        (projectile/sweep-projectiles existing-projectiles active-owner-ids
-                                    player-segments (:platforms world) bounds dt)
-        [live-projectiles next-event-id]
-        (spawn-grenades projectiles next-event-id grenade-casters stepped-players bounds)
-        targeted-players
-        (reduce-kv
-          (fn [result player-id player]
-            (if (and (active-player? (get players player-id))
-                     (active-player? player)
-                     (> (:melee-strike-id player 0)
-                        (:melee-strike-id (get players player-id) 0)))
-              (assoc-in result [player-id :melee-target-ids]
-                        (melee-target-ids stepped-players player-id))
-              result))
-          stepped-players stepped-players)
-        melee-events (combat/pending-melee-events targeted-players)
-        grenade-events (grenade-blast-events detonations targeted-players)
-        {:keys [players]} (combat/resolve-hits targeted-players (into melee-events grenade-events))
-        resolved-players (mark-resolved-melee-strikes players melee-events)]
-    (cond-> (assoc world :players resolved-players)
-      (or (contains? world :projectiles)
-          (contains? world :next-event-id)
-          (seq live-projectiles)
-          (seq grenade-casters))
-      (assoc :projectiles live-projectiles :next-event-id next-event-id))))
+(defn- step-world
+  [world inputs-by-player dt simulation-tick]
+   (let [players (:players world)
+         existing-projectiles (:projectiles world [])
+         next-event-id (:next-event-id world 1)
+         bounds (:blast-bounds world)
+         {:keys [stepped-players grenade-casters player-segments]}
+         (reduce-kv (fn [{:keys [stepped-players grenade-casters player-segments]} player-id player]
+                      (if (active-player? player)
+                        (let [has-live? (projectile/owner-has-live-grenade?
+                                          existing-projectiles player-id)
+                              {:keys [player grenade-cast? segments]}
+                              (step-player-with-actions
+                                (step-protection player dt)
+                                (:platforms world)
+                                (get inputs-by-player player-id)
+                                dt
+                                has-live?)
+                              after-ring-out (resolve-ring-out player bounds)
+                              survived? (active-player? after-ring-out)
+                              cast? (and grenade-cast? survived?)]
+                          {:stepped-players (assoc stepped-players player-id after-ring-out)
+                           :grenade-casters (cond-> grenade-casters cast? (conj player-id))
+                           :player-segments (cond-> player-segments
+                                              survived? (assoc player-id segments))})
+                        (let [respawned (step-respawn player dt)]
+                          {:stepped-players (assoc stepped-players player-id respawned)
+                           :grenade-casters grenade-casters
+                           :player-segments (cond-> player-segments
+                                              (active-player? respawned)
+                                              (assoc player-id [(stationary-segment 0 1 respawned)]))})))
+                    {:stepped-players {} :grenade-casters [] :player-segments {}}
+                    players)
+         active-owner-ids (set (keys player-segments))
+         {:keys [projectiles detonations]}
+         (projectile/sweep-projectiles existing-projectiles active-owner-ids
+                                     player-segments (:platforms world) bounds dt)
+         [live-projectiles next-event-id]
+         (spawn-grenades projectiles next-event-id grenade-casters stepped-players bounds)
+         targeted-players
+         (reduce-kv
+           (fn [result player-id player]
+             (if (and (active-player? (get players player-id))
+                      (active-player? player)
+                      (> (:melee-strike-id player 0)
+                         (:melee-strike-id (get players player-id) 0)))
+               (assoc-in result [player-id :melee-target-ids]
+                         (melee-target-ids stepped-players player-id))
+               result))
+           stepped-players stepped-players)
+         melee-events (combat/pending-melee-events targeted-players)
+         grenade-events (grenade-blast-events detonations targeted-players)
+         {:keys [players]} (combat/resolve-hits targeted-players
+                                                (into melee-events grenade-events)
+                                                #{}
+                                                simulation-tick)
+         resolved-players (mark-resolved-melee-strikes players melee-events)]
+     (cond-> (assoc world :players resolved-players)
+       (or (contains? world :projectiles)
+           (contains? world :next-event-id)
+           (seq live-projectiles)
+           (seq grenade-casters))
+       (assoc :projectiles live-projectiles :next-event-id next-event-id))))
+
+(defn step
+  "Advances one simulation tick and forwards optional hit-attribution tick."
+  ([world inputs-by-player dt]
+   (step-world world inputs-by-player dt (get-in world [:match :simulation-tick])))
+  ([world inputs-by-player dt simulation-tick]
+   (step-world world inputs-by-player dt simulation-tick)))

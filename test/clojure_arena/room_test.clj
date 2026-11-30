@@ -120,7 +120,7 @@
                          {:id 0 :phase :countdown
                           :countdown-seconds-left 3
                           :time-seconds-left 0 :intermission-seconds-left 0
-                          :result nil :contenders {}}))
+                          :simulation-tick 0 :result nil :contenders {}}))
            (:room result)))
     (is (= [{:connection-token :new-connection
              :message {:type :identity
@@ -197,7 +197,8 @@
                         (assoc-in [:world :match]
                                   {:id 0 :phase :countdown
                                    :countdown-seconds-left 3
-                                   :time-seconds-left 0 :intermission-seconds-left 0 :result nil
+                                   :time-seconds-left 0 :intermission-seconds-left 0
+                                   :simulation-tick 0 :result nil
                                    :contenders {}}))
               :effects [{:connection-token :third
                          :message {:type :identity

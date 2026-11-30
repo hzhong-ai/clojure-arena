@@ -61,7 +61,7 @@ not resume retired identities.
 | Function | Input → result | Effects / ownership |
 | --- | --- | --- |
 | `game/make-player` | body color, spawn X/Y → fresh player | Pure; three stocks, stored spawn, locked neutral motion/combat |
-| `game/step` | world, input by existing player ID, dt → next world | Pure; steps active bodies and inactive timers, resolves exits before hits |
+| `game/step` | world, input by existing player ID, dt, optional simulation tick → next world | Pure; steps active bodies and inactive timers, resolves exits before hits, forwards simulation tick to hit attribution |
 | `game/step-player` | player, platforms, intention, dt → next player | Pure; facing, cooldown, jump/drop, gravity, motion and swept contacts |
 | `game/collide-platforms-with-segments` | player, platforms, dt, optional dash dir → `{:player :segments}` | Pure; sweeps up to 4 contacts and captures transient piecewise `[0, 1]` trajectory segments |
 | `game/collide-platforms` | player, platforms, dt → resolved player | Pure; returns `:player` from `collide-platforms-with-segments` |
@@ -72,7 +72,7 @@ not resume retired identities.
 | `combat/hit-impulse` | impulse spec, final percentage → `{:dvx :dvy}` | Pure; evaluates one hit's velocity contribution at the target's final tick percentage |
 | `combat/radial-impulse-spec` | center, target, owner facing, config → impulse spec | Pure; radial upward-bias direction and falloff with `(0.8*facing-sign, -0.6)` fallback at `d = 0` |
 | `combat/radial-blast-event` | blast config, players → event map | Pure; collects inclusive radial targets excluding owner over one shared snapshot |
-| `combat/resolve-hits` | players, events, optional resolved IDs → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption |
+| `combat/resolve-hits` | players, events, optional resolved IDs and simulation tick → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption and hit attribution |
 | `projectile/make-grenade` | id, owner ID, player → grenade map | Pure; spawns a radius-`6` projectile at `(x + facing*22, y - 8)` without creation-tick flight |
 | `projectile/sweep-projectiles` | projectiles, active owner IDs, segments, platforms, bounds, dt → `{:projectiles :detonations}` | Pure; sweeps bounds exit, surfaces, piecewise opponent paths, and expiry into detonations |
 | `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; delegates to `sweep-projectiles` without platforms or opponents |
@@ -82,7 +82,7 @@ not resume retired identities.
 | `protocol/snapshot-message?` | candidate → truthy/falsey | Pure; exact schemas, finite values and valid identities |
 | `match/add-player` | world, ID, factory player → world | Pure; waiting ownership; countdown reconciliation |
 | `match/remove-player` | world, ID → world | Pure; capture forfeit before cleanup and result check |
-| `match/step` | world, owned input, dt → world | Pure; phase dispatch, roster simulation, results and resets |
+| `match/step` | world, owned input, dt → world | Pure; phase dispatch, `:simulation-tick` / ring-out attribution, roster simulation, results and resets |
 | `match/result-for` | contenders, remaining time → result or nil | Pure; last-contender priority and score-based ties |
 | `match/ranked-standings` | contenders → ordered vector | Pure; stocks, percentage, forfeits and stable display ID |
 | `room/apply-room-message` | room, trusted message → room/effects envelope | Pure; join/input/tick/leave only; one 0.025-second phase step per tick |
@@ -132,12 +132,18 @@ For a running tick:
    post-movement, post-ring-out snapshot with `combat/resolve-hits`: sum eligible
    percentage changes first, evaluate each hit's impulse at the target's final
    percentage (suppressing new impulses when Q is active), sum impulses by axis,
+   record `:last-hit-by` / `:last-hit-tick` for the opponent adding the most
+   percentage that tick (tiebreak by smallest numeric `:player-N` suffix),
    and record resolved melee markers together. The added velocity moves the
    target on the next tick.
-5. Capture current contender scores, decrement the running clock and resolve
-   last-contender results before time-limit ranking. Capture a result and clear
-   live projectiles to `[]` on match finish (departures remove owned grenades
-   by player ID via `projectile/remove-for-owner`). Capture a result only once.
+5. Attribute ring-outs from the common pre-loss roster (`<= 320` ticks and
+   nonforfeited owner credits `+1` `:eliminations`, otherwise `+1` `:self-falls`),
+   capture current contender scores and `:simulation-tick`, decrement the
+   running clock and resolve last-contender results before time-limit ranking.
+   Capture a result (preserving `:eliminations` and `:self-falls` in
+   `:standings` without changing ranking) and clear live projectiles to `[]` on
+   match finish (departures remove owned grenades by player ID via
+   `projectile/remove-for-owner`). Capture a result only once.
 6. Commit world, increment room tick and consume one-shot input while retaining
    direction. Capture the snapshot for current members and publish after commit.
    Match transitions do not add a scheduler or reset connection IDs.

@@ -103,7 +103,8 @@
     (is (= #{:blast-bounds :platforms :players :projectiles :next-event-id :match}
            (set (keys (:world final-room)))))
     (is (= {:id 0 :phase :countdown :countdown-seconds-left 3
-            :time-seconds-left 0 :intermission-seconds-left 0 :result nil :contenders {}}
+            :time-seconds-left 0 :intermission-seconds-left 0
+            :simulation-tick 0 :result nil :contenders {}}
            (get-in final-room [:world :match])))
     (is (= [340 380 420 460]
            (mapv :x (map expected-player spawn-cases))))

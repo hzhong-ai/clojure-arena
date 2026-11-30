@@ -182,6 +182,9 @@ for active bodies), `:antiknockback-cooldown-left` (finite 0–10) and
 `:antiknockback-buffered?` (true only during an active dash). E state is
 `:recover-cooldown-left` (finite 0–12) and `:recover-buffered?` (true only
 during an active dash). Grenade state is `:grenade-cooldown-left` (finite 0–13).
+Hit-attribution history is `:last-hit-by` and `:last-hit-tick` (either both
+`nil`, or a contender ID distinct from the victim with a nonnegative integer
+tick `<= :simulation-tick` on a non-waiting player).
 Percentages are finite nonnegative numbers and may be
 fractional. Neither
 stock loss nor elimination removes membership or snapshot delivery. Only
@@ -197,6 +200,9 @@ Live `:projectiles` must be empty outside `:running` (including `:waiting`,
 (`:grenade`), `:owner-id` (active nonforfeited contender ID), finite `:x`, `:y`,
 `:vx`, `:vy`, `:radius` (`6`), and `:lifetime-seconds-left` (`0 < life <= 1.5`),
 with unique `:id`s and at most one live grenade per owner.
+`:match` validates `:simulation-tick` (safe nonnegative integer, `0` in
+`:waiting`/`:countdown`), per-contender `:eliminations` and `:self-falls`
+(safe nonnegative integers), and matching captured values in `:standings`.
 See [Matches](matches.md) for the exact phase/roster/result contract. Waiting
 records retain ownership in snapshots with zero stocks, whereas eliminated
 contenders remain in the fixed roster. A forfeited contender may outlive its

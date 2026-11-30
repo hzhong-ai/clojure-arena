@@ -12,12 +12,16 @@
     (is (protocol/snapshot-message? snapshot))
     (doseq [[path value] [[[:match :id] 0]
                           [[:match :id] 9007199254740992]
+                          [[:match :simulation-tick] -1]
+                          [[:match :simulation-tick] 1.5]
                           [[:match :time-seconds-left] 0]
                           [[:match :time-seconds-left] 181]
                           [[:match :countdown-seconds-left] 1]
                           [[:match :intermission-seconds-left] 1]
                           [[:match :contenders :player-1 :stocks] 1]
                           [[:match :contenders :player-1 :accumulated-percentage] 10]
+                          [[:match :contenders :player-1 :eliminations] -1]
+                          [[:match :contenders :player-1 :self-falls] 1.5]
                           [[:match :contenders :player-1 :forfeited?] true]
                           [[:players :player-3] (game/make-player "#4ade80" 460 160)]]]
       (is (not (protocol/snapshot-message? (assoc-in snapshot (into [:world] path) value)))))
@@ -36,6 +40,8 @@
                      (assoc-in snapshot [:world :match :result :winner-color] "#4ade80")
                      (assoc-in snapshot [:world :match :result :reason] :time-limit)
                      (assoc-in snapshot [:world :match :result :standings 0 :stocks] 0)
+                     (assoc-in snapshot [:world :match :result :standings 0 :eliminations] 1)
+                     (assoc-in snapshot [:world :match :result :standings 0 :self-falls] 2)
                      (update-in snapshot [:world :match :result :standings] #(vec (reverse %)))
                      (assoc-in snapshot [:world :match :result :client-command] :reset)
                      (assoc-in snapshot [:world :match :intermission-seconds-left] 0)]]

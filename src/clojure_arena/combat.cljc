@@ -11,6 +11,37 @@
   #?(:clj (Math/sqrt value)
      :cljs (js/Math.sqrt value)))
 
+(defn player-id-number
+  "Extracts the positive integer suffix from canonical :player-N IDs, or nil."
+  [player-id]
+  (when (and (keyword? player-id) (nil? (namespace player-id)))
+    (when-let [[_ digits] (re-matches #"player-([1-9][0-9]*)" (name player-id))]
+      #?(:clj (Long/parseLong digits)
+         :cljs (js/parseInt digits 10)))))
+
+(defn- attribution-owner-order [owner-id]
+  (if-let [number (player-id-number owner-id)]
+    [0 number]
+    [1 (pr-str owner-id)]))
+
+(defn- to-double [value]
+  #?(:clj (double value)
+     :cljs value))
+
+(defn select-attribution-owner
+  "Chooses the opponent whose hits added the most percentage this tick, breaking
+  exact ties by smaller numeric :player-N suffix."
+  [hits]
+  (->> hits
+       (reduce (fn [totals {:keys [owner-id percentage]}]
+                 (if (and (some? owner-id) (pos? (or percentage 0)))
+                   (update totals owner-id (fnil + 0) percentage)
+                   totals))
+               {})
+       (sort-by (fn [[owner-id total]]
+                  [(- (to-double total)) (attribution-owner-order owner-id)]))
+       ffirst))
+
 (defn select-offensive-action
   "Returns at most one eligible offensive action keyword using Nova > grenade >
   melee priority, or nil when offensive actions are blocked."
@@ -204,31 +235,42 @@
           [0 0]
           hits))
 
-(defn- apply-target-hits [target hits]
+(defn- apply-target-hits [target hits simulation-tick]
   (let [final-percentage (reduce + (:accumulated-percentage target 0)
-                                 (map #(:percentage % 0) hits))]
-    (if (antiknockback-active? target)
-      (assoc target :accumulated-percentage final-percentage)
-      (let [[dvx dvy] (sum-impulses hits final-percentage)]
-        (-> target
-            (assoc :accumulated-percentage final-percentage)
-            (update :vx (fnil + 0) dvx)
-            (update :vy (fnil + 0) dvy)
-            (update :knockback-vx (fnil + 0) dvx)
-            (update :knockback-vy (fnil + 0) dvy))))))
+                                 (map #(:percentage % 0) hits))
+        attribution-owner (when (some? simulation-tick)
+                            (select-attribution-owner hits))
+        updated (if (antiknockback-active? target)
+                  (assoc target :accumulated-percentage final-percentage)
+                  (let [[dvx dvy] (sum-impulses hits final-percentage)]
+                    (-> target
+                        (assoc :accumulated-percentage final-percentage)
+                        (update :vx (fnil + 0) dvx)
+                        (update :vy (fnil + 0) dvy)
+                        (update :knockback-vx (fnil + 0) dvx)
+                        (update :knockback-vy (fnil + 0) dvy))))]
+    (if attribution-owner
+      (assoc updated
+             :last-hit-by attribution-owner
+             :last-hit-tick simulation-tick)
+      updated)))
 
 (defn resolve-hits
   "Resolves heterogeneous post-movement hit events over one shared snapshot.
   Adds all eligible percentages first, computes each hit's impulse at the
-  target's final tick percentage, sums impulses by axis, and marks every fresh
-  source event resolved."
+  target's final tick percentage, sums impulses by axis, records hit
+  attribution when `simulation-tick` is provided, and marks every fresh source
+  event resolved."
   ([players events]
-   (resolve-hits players events #{}))
+   (resolve-hits players events #{} nil))
   ([players events resolved-source-ids]
+   (resolve-hits players events resolved-source-ids nil))
+  ([players events resolved-source-ids simulation-tick]
    (let [fresh-events (unique-fresh-events events resolved-source-ids)
          hits-by-target (collect-target-hits players fresh-events)
          updated-players (reduce-kv (fn [result target-id hits]
-                                      (update result target-id apply-target-hits hits))
+                                      (update result target-id apply-target-hits
+                                              hits simulation-tick))
                                     players
                                     hits-by-target)]
      {:players updated-players

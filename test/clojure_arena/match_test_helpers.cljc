@@ -23,6 +23,8 @@
                                    [player-id {:color (:color player)
                                                :stocks (:stocks player)
                                                :accumulated-percentage (:accumulated-percentage player)
+                                               :eliminations 0
+                                               :self-falls 0
                                                :forfeited? false}])))
                          players)
         historical-count (max 0 (- 2 (count contenders)))
@@ -35,6 +37,8 @@
                                        {:color "#000000"
                                         :stocks 0
                                         :accumulated-percentage 0
+                                        :eliminations 0
+                                        :self-falls 0
                                         :forfeited? true})
                                 (dec remaining)))))]
     (assoc world :match {:id 1
@@ -43,6 +47,7 @@
                          :contenders contenders
                          :time-seconds-left 180
                          :intermission-seconds-left 0
+                         :simulation-tick 0
                          :result nil})))
 
 (defn running-room

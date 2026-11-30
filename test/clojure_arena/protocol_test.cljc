@@ -315,6 +315,28 @@
          (assoc snapshot :world (assoc waiting-world :next-event-id 2 :projectiles [sample-grenade]))
          (assoc snapshot :world (assoc countdown-world :next-event-id 2 :projectiles [sample-grenade]))
          (assoc snapshot :world (assoc finished-world :next-event-id 2 :projectiles [sample-grenade]))
+         (assoc-in snapshot [:world :match :simulation-tick] -1)
+         (assoc-in snapshot [:world :match :simulation-tick] 1.5)
+         (update-in snapshot [:world :match] dissoc :simulation-tick)
+         (assoc snapshot :world (assoc waiting-world :match (assoc (:match waiting-world) :simulation-tick 1)))
+         (assoc snapshot :world (assoc countdown-world :match (assoc (:match countdown-world) :simulation-tick 1)))
+         (update-in snapshot [:world :players player-id] dissoc :last-hit-by)
+         (update-in snapshot [:world :players player-id] dissoc :last-hit-tick)
+         (update-in snapshot [:world :players player-id] assoc :last-hit-by :player-2)
+         (update-in snapshot [:world :players player-id] assoc :last-hit-tick 0)
+         (update-in snapshot [:world :players player-id] assoc :last-hit-by player-id :last-hit-tick 0)
+         (update-in snapshot [:world :players player-id] assoc :last-hit-by :player-99 :last-hit-tick 0)
+         (-> snapshot
+             (assoc-in [:world :match :simulation-tick] 5)
+             (update-in [:world :players player-id] assoc :last-hit-by :player-2 :last-hit-tick 6))
+         (-> snapshot
+             (assoc-in [:world :match :simulation-tick] 5)
+             (update-in [:world :players] dissoc :player-4)
+             (assoc-in [:world :match :contenders :player-4 :forfeited?] true)
+             (assoc-in [:world :players :player-5]
+                       (assoc (game/make-player "#22d3ee" 340 160)
+                              :lifecycle :waiting :stocks 0
+                              :last-hit-by :player-2 :last-hit-tick 5)))
          (assoc-in snapshot [:world :players "player-1"]
                    (get-in snapshot [:world :players player-id]))]]
     (testing "the current game factory scene is a complete snapshot"
@@ -350,6 +372,14 @@
           "a full R cooldown and one live grenade below next-event-id are valid in running")
       (is (protocol/snapshot-message? (assoc snapshot :world finished-world))
           "a finished world with empty projectiles is valid")
+      (is (protocol/snapshot-message?
+           (-> snapshot
+               (assoc-in [:world :match :simulation-tick] 10)
+               (update-in [:world :players player-id] assoc :last-hit-by :player-2 :last-hit-tick 10)
+               (update-in [:world :match :contenders :player-2]
+                          assoc :forfeited? true :eliminations 1)
+               (update-in [:world :players] dissoc :player-2)))
+          "attribution pointing to a forfeited contender remains valid in snapshots")
       (is (nil? (:drop-through-platform-id
                  (get-in snapshot [:world :players player-id])))
           "the valid nullable platform state remains present in factory players"))

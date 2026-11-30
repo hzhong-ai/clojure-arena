@@ -65,15 +65,43 @@ player ID is only a stable display order and cannot break a score tie.
 The result captures ordered standings, winner ID/color and reason. Validation
 rechecks those captured facts, preserving them even if the winner later leaves.
 
+## Ring-out attribution
+
+Running matches increment an integer `:simulation-tick` once per processed
+running tick (resetting to `0` at match start and holding outside `:running`).
+Each eligible opponent hit batch resolved by `combat/resolve-hits` during a
+running tick records `:last-hit-by` and `:last-hit-tick` on the victim for the
+opponent whose hits added the most percentage that tick, breaking exact ties by
+the smallest numeric `:player-N` suffix (`:player-2` before `:player-10`). `Q`
+impulses that are blocked still record attribution because percentage increases;
+immune hits (`protection-seconds-left` or active dash) do not record or overwrite
+history, `E` healing and `Q` activation preserve it, and respawn clears it via
+`make-player`.
+
+Before committing contender score updates for a tick, `match/step` checks every
+pre-loss nonforfeited active contender that exited during the tick: if its
+recorded `:last-hit-tick` is at most `320` processed ticks (`8` seconds) old and
+its selected owner is still a nonforfeited contender, that owner earns `+1`
+`:eliminations` (no fallback to older attackers if that owner forfeited);
+otherwise the exiting contender records `+1` `:self-falls`. Evaluating from the
+common pre-loss roster lets simultaneous last-stock attackers earn credit,
+while players exiting on the same tick cannot gain credit from pending melee or
+grenades and forfeits award neither counter. Final `:standings` capture both
+`:eliminations` and `:self-falls` without changing victory ranking (stocks
+descending, then unrounded percentage ascending, then exact draw).
+
 ## Read-only presentation
 
 Canvas omits waiting and observer bodies. Player rows retain all current
 connections, distinguishing waiting, countdown, observers and eliminated
-contenders. The match panel displays the shared countdown, an authoritative
-mm:ss clock and the committed winner/draw/reason and ordered standings.
-Winner metadata comes from the captured result, even after disconnection;
-rendering never computes a local result. Text and states remain neutral, with
-identity colors restricted to bodies and small swatches.
+contenders. Contender rows and final `#match-standings` rows display
+`Eliminaciones: N · Autocaídas: M` in neutral text (`client/attribution-label`),
+while non-contender observer rows keep an empty attribution span. The match
+panel displays the shared countdown, an authoritative mm:ss clock and the
+committed winner/draw/reason and ordered standings. Winner metadata comes from
+the captured result, even after disconnection; rendering never computes a local
+result. Text and states remain neutral, with identity colors restricted to
+bodies and small swatches.
 
 ## Repeated matches
 
@@ -90,10 +118,13 @@ the fresh body's landing lock. The panel shows the shared intermission timer.
 ## Snapshot and command contract
 
 `:match` has exact fields `:id`, `:phase`, `:countdown-seconds-left`,
-`:time-seconds-left`, `:intermission-seconds-left`, `:result` and `:contenders`.
-Each contender stores color, stocks, accumulated percentage and a forfeit flag.
-A result contains reason, nullable winner ID/color and an ordered standings
-vector. Waiting/observer records keep their connection-owned IDs in `:players`.
+`:time-seconds-left`, `:intermission-seconds-left`, `:simulation-tick`,
+`:result` and `:contenders`. Each contender stores color, stocks, accumulated
+percentage, `:eliminations`, `:self-falls` and a forfeit flag, while player
+records carry `:last-hit-by` and `:last-hit-tick` (either both `nil` or a
+contender attacker ID distinct from the victim with a non-future tick on a
+non-waiting player). A result contains reason, nullable winner ID/color and an
+ordered standings vector preserving those captured eliminations and self-falls. Waiting/observer records keep their connection-owned IDs in `:players`.
 The roster remains fixed until reset, including captured forfeited records.
 
 Only trusted room actions change this state. Clients still send exact input

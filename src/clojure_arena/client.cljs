@@ -314,6 +314,17 @@
     (str "R en " (js/Math.ceil (:grenade-cooldown-left player)) " s")
     "R lista"))
 
+(defn attribution-label
+  "Compact Spanish eliminations and self-falls label for a contender record."
+  [{:keys [eliminations self-falls]}]
+  (str "Eliminaciones: " (or eliminations 0)
+       " · Autocaídas: " (or self-falls 0)))
+
+(defn- row-attribution-label [player-id match]
+  (if-let [contender (get-in match [:contenders player-id])]
+    (attribution-label contender)
+    ""))
+
 (defn format-percentage
   "Shows at most one decimal and drops a trailing .0; the stored value keeps full precision."
   [percentage]
@@ -346,19 +357,20 @@
         dash (.createElement js/document "span")
         antiknockback (.createElement js/document "span")
         recover (.createElement js/document "span")
-        grenade (.createElement js/document "span")]
+        grenade (.createElement js/document "span")
+        attribution (.createElement js/document "span")]
     (set! (.-className row) "player-row")
     (set! (.-className swatch) "player-swatch")
     (.setAttribute swatch "aria-hidden" "true")
     (set-text! label (name player-id))
-    (doseq [element [swatch label percentage stocks state dash antiknockback recover grenade]]
+    (doseq [element [swatch label percentage stocks state dash antiknockback recover grenade attribution]]
       (.appendChild row element))
     {:row row :swatch swatch :label label :percentage percentage
      :stocks stocks :state state :dash dash :antiknockback antiknockback :recover recover
-     :grenade grenade}))
+     :grenade grenade :attribution attribution}))
 
 (defn- update-player-row! [entry player-id player match controlled-id]
-  (let [{:keys [row swatch percentage stocks state dash antiknockback recover grenade]} entry
+  (let [{:keys [row swatch percentage stocks state dash antiknockback recover grenade attribution]} entry
         color (:color player)
         controlled? (= player-id controlled-id)
         row-class (str "player-row" (when controlled? " player-row-local"))
@@ -378,6 +390,7 @@
     (set-text! antiknockback (antiknockback-label player))
     (set-text! recover (recover-label player))
     (set-text! grenade (grenade-label player))
+    (set-text! attribution (row-attribution-label player-id match))
     (assoc entry :color color)))
 
 (defn render-players! [{:keys [players match]}]
@@ -437,7 +450,8 @@
                (or (not (identical? container (:container cached)))
                    (not= result (:result cached))))
       (.replaceChildren container)
-      (doseq [{:keys [player-id color stocks accumulated-percentage forfeited?]} (:standings result)]
+      (doseq [{:keys [player-id color stocks accumulated-percentage
+                      eliminations self-falls forfeited?]} (:standings result)]
         (let [row (.createElement js/document "li")
               swatch (.createElement js/document "span")]
           (set! (.-className row) "player-row")
@@ -447,6 +461,8 @@
           (.appendChild row swatch)
           (doseq [text [(name player-id) (str stocks " oportunidades")
                        (format-percentage accumulated-percentage)
+                       (attribution-label {:eliminations eliminations
+                                           :self-falls self-falls})
                        (if forfeited? "Abandonó" "Contendiente")]]
             (let [label (.createElement js/document "span")]
               (set-text! label text)

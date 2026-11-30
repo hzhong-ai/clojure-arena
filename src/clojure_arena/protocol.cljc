@@ -25,7 +25,7 @@
                      :dash-ticks-left :dash-cooldown-left :dash-stopped?
                      :antiknockback-seconds-left :antiknockback-cooldown-left
                      :antiknockback-buffered? :recover-cooldown-left :recover-buffered?
-                     :grenade-cooldown-left})
+                     :grenade-cooldown-left :last-hit-by :last-hit-tick})
 (def projectile-fields #{:id :kind :owner-id :x :y :vx :vy :radius :lifetime-seconds-left})
 
 (defn player-input? [input]
@@ -165,13 +165,16 @@
 
 (defn- contender-state? [contender]
   (and (map? contender)
-       (= #{:color :stocks :accumulated-percentage :forfeited?} (set (keys contender)))
+       (= #{:color :stocks :accumulated-percentage :forfeited? :eliminations :self-falls}
+          (set (keys contender)))
        (color? (:color contender))
        (safe-nonnegative-integer? (:stocks contender))
        (<= (:stocks contender) 3)
        (finite-number? (:accumulated-percentage contender))
        (not (neg? (:accumulated-percentage contender)))
-       (boolean? (:forfeited? contender))))
+       (boolean? (:forfeited? contender))
+       (safe-nonnegative-integer? (:eliminations contender))
+       (safe-nonnegative-integer? (:self-falls contender))))
 
 (defn- roster-matches-players? [contenders players]
   (and (every? (fn [[player-id contender]]
@@ -204,8 +207,10 @@
          (= (set (keys contenders)) (set (map :player-id standings)))
          (every? (fn [{:keys [player-id forfeited?] :as standing}]
                    (let [current (get contenders player-id)]
-                     (and (= (select-keys standing [:color :stocks :accumulated-percentage])
-                             (select-keys current [:color :stocks :accumulated-percentage]))
+                     (and (= (select-keys standing [:color :stocks :accumulated-percentage
+                                                    :eliminations :self-falls])
+                             (select-keys current [:color :stocks :accumulated-percentage
+                                                   :eliminations :self-falls]))
                           (or (not forfeited?) (:forfeited? current)))))
                  standings)
          (let [captured (into {} (map (fn [standing]
@@ -215,10 +220,10 @@
 
 (defn- match-state? [match-state players]
   (let [{:keys [id phase countdown-seconds-left time-seconds-left
-                intermission-seconds-left result contenders]} match-state]
+                intermission-seconds-left simulation-tick result contenders]} match-state]
     (and (map? match-state)
          (= #{:id :phase :countdown-seconds-left :time-seconds-left
-              :intermission-seconds-left :result :contenders}
+              :intermission-seconds-left :simulation-tick :result :contenders}
             (set (keys match-state)))
          (safe-nonnegative-integer? id)
          (contains? #{:waiting :countdown :running :finished} phase)
@@ -228,6 +233,7 @@
          (<= 0 time-seconds-left match/duration)
          (finite-number? intermission-seconds-left)
          (<= 0 intermission-seconds-left match/intermission-duration)
+         (safe-nonnegative-integer? simulation-tick)
          (if (= :finished phase)
            (pos? intermission-seconds-left)
            (zero? intermission-seconds-left))
@@ -236,10 +242,12 @@
          (every? contender-state? (vals contenders))
          (case phase
            :waiting (and (zero? countdown-seconds-left) (zero? time-seconds-left)
+                         (zero? simulation-tick)
                          (nil? result) (empty? contenders)
                          (< (count players) 2)
                          (every? #(= :waiting (:lifecycle %)) (vals players)))
            :countdown (and (pos? countdown-seconds-left) (zero? time-seconds-left)
+                           (zero? simulation-tick)
                            (nil? result) (empty? contenders)
                            (<= 2 (count players) 4)
                            (every? #(= :waiting (:lifecycle %)) (vals players)))
@@ -252,6 +260,17 @@
                           (roster-matches-players? contenders players)
                           (result-state? result contenders time-seconds-left))
            false))))
+
+(defn- attribution-state? [player-id player match-state]
+  (let [by (:last-hit-by player)
+        hit-tick (:last-hit-tick player)]
+    (or (and (nil? by) (nil? hit-tick))
+        (and (not= :waiting (:lifecycle player))
+             (player-id? by)
+             (not= by player-id)
+             (contains? (:contenders match-state) by)
+             (safe-nonnegative-integer? hit-tick)
+             (<= hit-tick (:simulation-tick match-state))))))
 
 (defn- projectile? [projectile players match-state next-event-id]
   (let [id (:id projectile)
@@ -308,6 +327,9 @@
               (pos? next-event-id)
               (vector? projectiles)
               (match-state? match-state players)
+              (every? (fn [[player-id player]]
+                        (attribution-state? player-id player match-state))
+                      players)
               (if (= :running (:phase match-state))
                 (and (every? #(projectile? % players match-state next-event-id) projectiles)
                      (= (count projectiles) (count (set (map :id projectiles))))

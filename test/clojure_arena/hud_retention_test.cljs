@@ -126,8 +126,8 @@
         (is (some? (hud/row-for dom "player-3")))
         (is (= ["player-1" "player-3"] (mapv hud/row-id (hud/player-rows dom))))
         (is (not (identical? removed-row (hud/row-for dom "player-3"))))
-        (is (= 10 (:created @counters))
-            "one new row and its nine children are created for the new identity")
+        (is (= 11 (:created @counters))
+            "one new row and its ten children are created for the new identity")
         (is (<= (:replace-children @counters) 1)
             "only the changed player list may require a child-list replacement")
         (is (identical? standing-row (first (hud/children standings-container))))
@@ -248,3 +248,20 @@
       (is (= 1 (:text-writes @counters)) "only the grenade field changes when the second changes")
       (is (= "R en 12 s"
              (.-textContent (:grenade (hud/row-fields (hud/row-for dom "player-1"))))))))))
+
+(deftest attribution-counters-write-only-when-eliminations-or-self-falls-change
+  (let [dom (hud/make-dom)
+        counters (:counters dom)
+        initial (hud/sample-world)
+        updated (assoc-in initial [:match :contenders :player-1]
+                          {:eliminations 2 :self-falls 1})]
+    (with-dom dom (fn []
+      (reset-client!)
+      (client/render-match! initial)
+      (is (= "Eliminaciones: 0 · Autocaídas: 0"
+             (.-textContent (:attribution (hud/row-fields (hud/row-for dom "player-1"))))))
+      (hud/reset-counters! counters)
+      (client/render-match! updated)
+      (is (= 1 (:text-writes @counters)) "only the attribution field changes")
+      (is (= "Eliminaciones: 2 · Autocaídas: 1"
+             (.-textContent (:attribution (hud/row-fields (hud/row-for dom "player-1"))))))))))

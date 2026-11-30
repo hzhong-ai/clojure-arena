@@ -86,14 +86,17 @@
         inputs (:inputs-by-player prepared)
         original-step game/step
         calls (atom [])]
-    (with-redefs [game/step (fn [received-world received-inputs dt]
-                              (swap! calls conj [received-world received-inputs dt])
-                              (original-step received-world received-inputs dt))]
+    (with-redefs [game/step (fn [received-world received-inputs dt & [simulation-tick]]
+                              (swap! calls conj [received-world received-inputs dt simulation-tick])
+                              (if (some? simulation-tick)
+                                (original-step received-world received-inputs dt simulation-tick)
+                                (original-step received-world received-inputs dt)))]
       (tick-room prepared))
     (is (= 1 (count @calls)))
     (is (identical? world (first (first @calls))))
     (is (identical? inputs (second (first @calls))))
-    (is (= room/tick-seconds (nth (first @calls) 2)))))
+    (is (= room/tick-seconds (nth (first @calls) 2)))
+    (is (= 1 (nth (first @calls) 3)))))
 
 (deftest empty-room-ticks-advance-the-counter-and-freeze-empty-worlds-test
   (let [first-result (tick-room room/initial-room)

@@ -3,10 +3,10 @@
 A browser platform fighter for two to four connected players, built with
 Clojure, ClojureScript and immutable shared simulation. The core route
 (checkpoints 01–70), ability intention capture (71), Dash (72), Antiknockback
-(74), percentage recovery (75), unified multi-source combat (76) and Impulse
-grenade flight, swept contacts and detonations (77–78) are complete (77/87; 73
-skipped). Attribution, Nova and ledge recovery (checkpoints 79–87) are planned
-and pending. Each checkpoint has one Conventional Commit.
+(74), percentage recovery (75), unified multi-source combat (76), Impulse grenade
+flight, swept contacts and detonations (77–78) and ring-out attribution (79) are
+complete (78/87; 73 skipped). Nova and ledge recovery (checkpoints 80–87) are
+planned and pending. Each checkpoint has one Conventional Commit.
 
 ## Play
 
@@ -36,9 +36,11 @@ color. Shift performs a Dash: 80 px in 0.2 s with brief hit immunity and a
 2.5 s wait. Q blocks new knockback for 5 s (hits still add percentage) with a
 10 s wait. E cuts the current percentage by 30 % with a 12 s wait. R launches
 an Impulse grenade (13 s wait, clearing spawn protection) that sweeps surfaces
-and opponents and detonates radial blasts (+35 %). F is captured and validated
-as an intention without gameplay effects yet; attribution, Nova and ledge
-recovery are planned in checkpoints 79–87.
+and opponents and detonates radial blasts (+35 %). Ring-outs within 8 s of an
+opponent hit credit eliminations alongside self-falls without changing victory
+ranking. F is captured and validated as an intention without gameplay effects
+yet; Nova charge, Nova blast and ledge recovery are planned in checkpoints
+80–87.
 
 ## Verify and inspect
 
@@ -53,7 +55,7 @@ an automated pass does not establish those results.
 - [Language manual in Spanish](docs/language-guide.md)
 - [Local verification](docs/simulation-verification.md) and [multiplayer verification](docs/multiplayer-verification.md)
 - [Monochrome design system](docs/design-system.md)
-- [Implementation roadmap (77/87 complete)](docs/implementation-roadmap.md)
+- [Implementation roadmap (78/87 complete)](docs/implementation-roadmap.md)
 
 ## License
 

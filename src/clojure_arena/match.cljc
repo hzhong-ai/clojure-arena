@@ -5,6 +5,7 @@
 (def countdown-duration 3)
 (def duration 180)
 (def intermission-duration 5)
+(def attribution-window-ticks 320)
 
 (def initial-match
   {:id 0
@@ -12,6 +13,7 @@
    :countdown-seconds-left 0
    :time-seconds-left 0
    :intermission-seconds-left 0
+   :simulation-tick 0
    :result nil
    :contenders {}})
 
@@ -109,7 +111,10 @@
                       (:players world))
         contenders (into {}
                          (map (fn [[player-id player]]
-                                [player-id (capture-contender {:forfeited? false} player)]))
+                                [player-id (capture-contender {:forfeited? false
+                                                               :eliminations 0
+                                                               :self-falls 0}
+                                                              player)]))
                          players)]
     (assoc world
            :players players
@@ -119,27 +124,61 @@
                    :countdown-seconds-left 0
                    :time-seconds-left duration
                    :intermission-seconds-left 0
+                   :simulation-tick 0
                    :result nil
                    :contenders contenders})))
+
+(defn- nonforfeited-contender? [contenders player-id]
+  (let [contender (get contenders player-id)]
+    (and (some? contender) (not (:forfeited? contender)))))
+
+(defn- attribute-ring-outs
+  "Credits one elimination or self-fall per contender ring-out this tick using
+  the common pre-loss roster, leaving victory ranking untouched."
+  [pre-loss-contenders before-players after-players simulation-tick]
+  (reduce-kv
+    (fn [contenders victim-id before-player]
+      (if (and (nonforfeited-contender? pre-loss-contenders victim-id)
+               (game/active-player? before-player)
+               (not (game/active-player? (get after-players victim-id))))
+        (let [{:keys [last-hit-by last-hit-tick]} before-player
+              age (when (some? last-hit-tick) (- simulation-tick last-hit-tick))
+              credited? (and (some? last-hit-by)
+                             (some? age)
+                             (not= last-hit-by victim-id)
+                             (<= 0 age attribution-window-ticks)
+                             (nonforfeited-contender? pre-loss-contenders last-hit-by))]
+          (if credited?
+            (update-in contenders [last-hit-by :eliminations] (fnil inc 0))
+            (update-in contenders [victim-id :self-falls] (fnil inc 0))))
+        contenders))
+    pre-loss-contenders
+    before-players))
 
 (defn- step-running [world inputs-by-player dt]
   (let [player-ids (filter #(contender? world %) (keys (:players world)))
         players (:players world)
+        pre-loss-contenders (get-in world [:match :contenders])
+        current-tick (inc (get-in world [:match :simulation-tick] 0))
         simulation-world (if (= (count player-ids) (count players))
                            world
                            (assoc world :players (select-keys players player-ids)))
-        advanced (game/step simulation-world inputs-by-player dt)
+        advanced (game/step simulation-world inputs-by-player dt current-tick)
+        attributed-contenders (attribute-ring-outs pre-loss-contenders
+                                                   (:players simulation-world)
+                                                   (:players advanced)
+                                                   current-tick)
         next-world (assoc advanced :players (merge players (:players advanced)))]
     (-> next-world
-        (update-in [:match :contenders]
-                   (fn [contenders]
-                     (reduce-kv
-                       (fn [result player-id contender]
-                         (if-let [player (when-not (:forfeited? contender)
-                                          (get-in next-world [:players player-id]))]
-                           (assoc result player-id (capture-contender contender player))
-                           result))
-                       contenders contenders)))
+        (assoc-in [:match :simulation-tick] current-tick)
+        (assoc-in [:match :contenders]
+                  (reduce-kv
+                    (fn [result player-id contender]
+                      (if-let [player (when-not (:forfeited? contender)
+                                        (get-in next-world [:players player-id]))]
+                        (assoc result player-id (capture-contender contender player))
+                        result))
+                    attributed-contenders attributed-contenders))
         (update-in [:match :time-seconds-left]
                    (fn [seconds]
                      (let [remaining (- seconds dt)]

@@ -14,7 +14,8 @@
                                  :protection-seconds-left 0))
           left (match/remove-player running :player-1)]
       (is (not (contains? (:players left) :player-1)))
-      (is (= {:color "#22d3ee" :stocks stocks :accumulated-percentage 70 :forfeited? true}
+      (is (= {:color "#22d3ee" :stocks stocks :accumulated-percentage 70
+              :eliminations 0 :self-falls 0 :forfeited? true}
              (get-in left [:match :contenders :player-1])))
       (is (= left (match/remove-player left :player-1)))
       (is (not (match/contender? left :player-1)))

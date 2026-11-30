@@ -44,7 +44,10 @@
       (let [rows (array-seq (.-children standings))]
         (is (= (mapv (comp name :player-id) (get-in departed [:match :result :standings]))
                (mapv #(.-textContent (aget (.-children %) 1)) rows)))
-        (is (= "#22d3ee" (.-backgroundColor (.-style (aget (.-children (first rows)) 0))))))
+        (is (= "#22d3ee" (.-backgroundColor (.-style (aget (.-children (first rows)) 0)))))
+        (is (= "Eliminaciones: 0 · Autocaídas: 0"
+               (.-textContent (aget (.-children (first rows)) 4))))
+        (is (nil? (.-color (.-style (aget (.-children (first rows)) 4))))))
       (is (nil? (.-color (.-style result))))
       (client/render-match! (assoc departed :match match/initial-match))
       (is (= "" (.-textContent result)))
@@ -65,5 +68,9 @@
       (is (= 2 (count @drawn)))
       (is (= 3 (.-length (.-children players))))
       (is (= "Observador · próxima partida"
-             (.-textContent (aget (.-children (aget (.-children players) 2)) 4)))))
+             (.-textContent (aget (.-children (aget (.-children players) 2)) 4))))
+      (is (= "Eliminaciones: 0 · Autocaídas: 0"
+             (.-textContent (aget (.-children (aget (.-children players) 0)) 9))))
+      (is (= ""
+             (.-textContent (aget (.-children (aget (.-children players) 2)) 9)))))
     (is (= (:match running) (:match world)))))
