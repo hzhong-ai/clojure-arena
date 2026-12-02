@@ -2,16 +2,17 @@
 
 ## Status and scope
 
-**84 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**85 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
 (percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
 (swept grenade contacts and detonations), 79 (ring-out eliminations and
 self-falls attribution), 80 (match-scoped Nova charge), 81 (Nova windup and
 radial blast), 82 (main-platform ledge capture and hang), 83 (two-stage ledge
-climb and release), 84 (monochrome ability, projectile, and ledge cues) and 85
-(retained ability HUD and responsive layout) are complete; 73 (match-scoped
-timers) was skipped; checkpoints 86–87 (multiplayer verification and final
-guides) are planned and pending. The target is a
+climb and release), 84 (monochrome ability, projectile, and ledge cues), 85
+(retained ability HUD and responsive layout) and 86 (multiplayer abilities,
+ledge recovery, and attribution verification) are complete; 73 (match-scoped
+timers) was skipped; checkpoint 87 (final documentation and trial-balance
+checks) is planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1332,7 +1333,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 86 — Verify multiplayer abilities, ledge recovery, and attribution
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Consolidate JVM room/agent/WebSocket and Node client integration
   regressions covering every acceptance criterion in `docs/game-specification.md`:
   cooldown boundaries and nonrepeating keys, cooldown reset on respawn and pause outside
