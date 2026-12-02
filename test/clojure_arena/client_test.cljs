@@ -969,3 +969,61 @@
       (is (= "#123456" (.-strokeStyle context)))
       (is (= 4 (.-lineWidth context)))
       (is (= "Escalando" (client/player-state-label climbing))))))
+
+(deftest combined-monochrome-cues-stay-neutral-restore-canvas-and-skip-inactive-players
+  (let [events (atom [])
+        dash-pattern (atom [])
+        context #js {:fillStyle "#111111" :strokeStyle "#222222" :lineWidth 5
+                     :font "italic 10px monospace" :textAlign "right" :textBaseline "top"
+                     :getLineDash (fn [] (clj->js @dash-pattern))
+                     :setLineDash (fn [p]
+                                    (reset! dash-pattern (vec p))
+                                    (swap! events conj [:dash (vec p)]))
+                     :beginPath (fn [])
+                     :moveTo (fn [& _])
+                     :lineTo (fn [& _])
+                     :arc (fn [& _])
+                     :fillRect (fn [& _])
+                     :strokeRect (fn [& _])}
+        _ (aset context "fill" (fn [] (swap! events conj [:fill (.-fillStyle context)])))
+        _ (aset context "stroke" (fn [] (swap! events conj [:stroke (.-strokeStyle context) (.-lineWidth context)])))
+        _ (aset context "fillText" (fn [text & _] (swap! events conj [:text text (.-fillStyle context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        active-combined (assoc (game/make-player "#22d3ee" 154 296)
+                               :dash-ticks-left 2
+                               :nova-windup-ticks-left 5
+                               :protection-seconds-left 1.5
+                               :antiknockback-seconds-left 3
+                               :ledge-side :left
+                               :ledge-hang-ticks-left 20)
+        inactive-combined (assoc active-combined
+                                 :lifecycle :respawning
+                                 :respawn-seconds-left 1.5)
+        grenade {:id 1 :kind :grenade :owner-id :player-1
+                 :x 154 :y 296 :vx 0 :vy 0 :radius 6 :lifetime-seconds-left 1.0}
+        world (assoc game/initial-world
+                     :platforms []
+                     :players {:player-1 active-combined
+                               :player-2 inactive-combined}
+                     :projectiles [grenade])]
+    (with-redefs [client/draw-background (fn [_] nil)
+                  client/draw-platform (fn [_ _] nil)]
+      (draw-scene canvas world))
+    (is (= "#111111" (.-fillStyle context)))
+    (is (= "#222222" (.-strokeStyle context)))
+    (is (= 5 (.-lineWidth context)))
+    (is (= "italic 10px monospace" (.-font context)))
+    (is (= "right" (.-textAlign context)))
+    (is (= "top" (.-textBaseline context)))
+    (is (= [] @dash-pattern))
+    (let [fills (filter #(= :fill (first %)) @events)
+          strokes (filter #(= :stroke (first %)) @events)
+          texts (filter #(= :text (first %)) @events)
+          neutral? #{"#f2f2f2" "#b3b3b3" "#9c9c9c" "#484848"}]
+      (is (= 1 (count (filter #(= "#22d3ee" (second %)) fills)))
+          "only the single active player body uses hue")
+      (is (every? #(neutral? (second %)) strokes)
+          "all cue strokes use neutral monochrome tokens")
+      (is (= ["Tú" "#f2f2f2"] (rest (first texts))))
+      (is (= [:fill "#f2f2f2"] (last fills))
+          "projectile renders after all players"))))

@@ -2,15 +2,16 @@
 
 ## Status and scope
 
-**82 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**83 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
 (percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
 (swept grenade contacts and detonations), 79 (ring-out eliminations and
 self-falls attribution), 80 (match-scoped Nova charge), 81 (Nova windup and
-radial blast), 82 (main-platform ledge capture and hang) and 83 (two-stage
-ledge climb and release) are complete; 73 (match-scoped timers) was skipped;
-checkpoints 84–87 (monochrome consolidation, verification, and guides) are
-planned and pending. The target is a
+radial blast), 82 (main-platform ledge capture and hang), 83 (two-stage ledge
+climb and release) and 84 (monochrome ability, projectile, and ledge cues) are
+complete; 73 (match-scoped timers) was skipped; checkpoints 85–87 (retained HUD
+consolidation, multiplayer verification, and guides) are planned and pending.
+The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1298,7 +1299,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 84 — Harmonize monochrome ability, projectile, and ledge cues
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Review every Canvas cue added in 72–83 as one set: use only the
   neutral tokens (`#f2f2f2`/`#b3b3b3`/`#9c9c9c`), keep combined states readable (dash,
   `Q`, spawn protection, Nova windup, ledge, and `Tú` on one body; overlapping players and

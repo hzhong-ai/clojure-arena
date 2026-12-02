@@ -153,28 +153,30 @@
         (.fillRect context x y width height)))))
 
 (defn draw-player [canvas {:keys [x y radius color facing] :as player}]
-  (let [context (.getContext canvas "2d")]
-    (set! (.-fillStyle context) color)
-    (.beginPath context)
-    (.arc context x y radius 0 (* 2 js/Math.PI))
-    (.fill context)
-    (set! (.-fillStyle context) "#f2f2f2")
-    (.beginPath context)
-    (.arc context (+ x (* radius (if (= facing :left) -0.5 0.5)))
-          y 3 0 (* 2 js/Math.PI))
-    (.fill context)
-    (when (game/protected-player? player)
-      (let [previous-stroke (.-strokeStyle context)
-            previous-width (.-lineWidth context)]
-        (try
-          (set! (.-strokeStyle context) "#f2f2f2")
-          (set! (.-lineWidth context) 2)
-          (.beginPath context)
-          (.arc context x y (+ radius 5) 0 (* 2 js/Math.PI))
-          (.stroke context)
-          (finally
-            (set! (.-strokeStyle context) previous-stroke)
-            (set! (.-lineWidth context) previous-width)))))))
+  (let [context (.getContext canvas "2d")
+        previous-fill (.-fillStyle context)
+        previous-stroke (.-strokeStyle context)
+        previous-width (.-lineWidth context)]
+    (try
+      (set! (.-fillStyle context) color)
+      (.beginPath context)
+      (.arc context x y radius 0 (* 2 js/Math.PI))
+      (.fill context)
+      (set! (.-fillStyle context) "#f2f2f2")
+      (.beginPath context)
+      (.arc context (+ x (* radius (if (= facing :left) -0.5 0.5)))
+            y 3 0 (* 2 js/Math.PI))
+      (.fill context)
+      (when (game/protected-player? player)
+        (set! (.-strokeStyle context) "#f2f2f2")
+        (set! (.-lineWidth context) 2)
+        (.beginPath context)
+        (.arc context x y (+ radius 5) 0 (* 2 js/Math.PI))
+        (.stroke context))
+      (finally
+        (set! (.-fillStyle context) previous-fill)
+        (set! (.-strokeStyle context) previous-stroke)
+        (set! (.-lineWidth context) previous-width)))))
 
 (defn draw-dash-cue
   "Draws neutral trailing streaks while dash immunity is active."
