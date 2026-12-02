@@ -255,11 +255,25 @@ truncates remaining travel, anchors at `(154, 296)` (left) or `(646, 296)`
 `:ledge-hang-ticks-left 40`, and `:ledge-grab-available? false`, and suspends
 gravity.
 
-While hanging, melee and new abilities are rejected, W/S/held-away stay ignored
-until climb/release rules, existing timers and attribution history continue, and
-no immunity, healing, or air jump is granted. Hanging expires after `40` later
-ticks, releasing from the anchor with `vy = 0` and resuming gravity. An
-unblocked hit releases the hang and applies normal percentage/impulse, whereas a
-`Q`-blocked impulse retains the anchor. Only a supported top landing, respawn, or
-ring-out restores `:ledge-grab-available? true`; match finish clears active
-ledge state.
+While hanging, melee and new abilities are rejected, existing timers and
+attribution history continue, and no immunity, healing, or air jump is granted.
+Hanging expires after `40` later ticks, releasing from the anchor with
+`vy = 0` and resuming gravity. Fresh `S` (priority over `W`) or held movement
+away releases a hanging body from the anchor with `vy = 0` and resumes gravity,
+taking the first slot of the locomotion order (ledge release/climb, `S` drop,
+`W` jump, dash).
+
+Fresh `W` while hanging starts a `0.20` s (`8`-tick) two-stage climb (`0.10` s
+up outside the side, `0.10` s across at supported-top height) finishing at
+`(186, 264)` or `(614, 264)` only when `ledge/climb-path-clear?` confirms both
+path and destination are clear of `:solid` obstacles (blocked climbs keep
+hanging on their original hang deadline, whereas a started climb finishes even
+if the hang deadline would have expired mid-climb). Completion acts as a real
+supported top landing, restoring `:air-jumps-left 1` and
+`:ledge-grab-available? true`. During a climb, `S` or held away cancels before
+advancing that tick's step, releasing from the current position without snapping
+back, clearing voluntary motion, and resuming normal physics. Climbing rejects
+melee and new abilities and remains vulnerable; an unblocked hit releases hang
+or climb and applies normal percentage/impulse, whereas a `Q`-blocked impulse
+retains the ledge state. Only a supported top landing, respawn, or ring-out
+restores `:ledge-grab-available? true`; match finish clears active ledge state.

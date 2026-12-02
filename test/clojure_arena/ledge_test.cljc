@@ -74,7 +74,7 @@
         (is (nil? (get-in stepped [:players id :ledge-side])) (str id " should not grab"))))))
 
 (deftest hang-deadline-action-lock-and-single-grab-per-landing
-  (testing "40-tick hang deadline releases with vy=0 and resumes gravity; W/S/actions ignored; timers tick"
+  (testing "40-tick hang deadline releases with vy=0 and resumes gravity; melee/abilities ignored; timers tick"
     (let [world {:blast-bounds (:blast-bounds game/initial-world)
                  :platforms (:platforms game/initial-world)
                  :players {:hanger (body 150 290 :vy 40
@@ -84,11 +84,10 @@
                  :next-event-id 1}
           grabbed (game/step world {} dt 1)
           tick-1 (game/step grabbed
-                            {:hanger {:horizontal -1 :jump? true :drop? true
-                                      :attack? true :dash? true :antiknockback? true
+                            {:hanger {:attack? true :dash? true :antiknockback? true
                                       :recover? true :grenade? true :nova? true}}
                             dt 2)
-          tick-39 (nth (iterate #(game/step % {:hanger {:jump? true :drop? true}} dt 3)
+          tick-39 (nth (iterate #(game/step % {:hanger {:attack? true :dash? true}} dt 3)
                                 tick-1)
                        38)
           tick-40 (game/step tick-39 {} dt 41)
@@ -152,3 +151,89 @@
       (is (nil? (get-in finished [:players :player-1 :ledge-side])))
       (is (zero? (get-in finished [:players :player-1 :ledge-hang-ticks-left])))
       (is (protocol/snapshot-message? {:type :snapshot :tick 10 :world finished})))))
+
+(deftest two-stage-climb-completion-clearance-and-release-rules
+  (testing "S has priority over W and held-away releases with vy=0"
+    (let [world {:blast-bounds (:blast-bounds game/initial-world)
+                 :platforms (:platforms game/initial-world)
+                 :players {:s-over-w (body 154 296 :ledge-side :left
+                                           :ledge-hang-ticks-left 20 :ledge-grab-available? false)
+                           :away (body 646 296 :ledge-side :right
+                                       :ledge-hang-ticks-left 20 :ledge-grab-available? false)}
+                 :projectiles []
+                 :next-event-id 1}
+          stepped (game/step world {:s-over-w {:drop? true :jump? true}
+                                    :away {:horizontal 1}} dt 1)]
+      (is (nil? (get-in stepped [:players :s-over-w :ledge-side])))
+      (is (zero? (get-in stepped [:players :s-over-w :ledge-climb-ticks-left])))
+      (is (close-to? (* game/gravity dt) (get-in stepped [:players :s-over-w :vy])))
+      (is (nil? (get-in stepped [:players :away :ledge-side])))
+      (is (close-to? (* game/gravity dt) (get-in stepped [:players :away :vy])))))
+
+  (testing "W climbs in two stages (0.10s up, 0.10s across), finishes at (186,264)/(614,264), restores air jump and grab"
+    (let [world {:blast-bounds (:blast-bounds game/initial-world)
+                 :platforms (:platforms game/initial-world)
+                 :players {:left-climber (body 154 296 :ledge-side :left
+                                               :ledge-hang-ticks-left 1 :ledge-grab-available? false
+                                               :air-jumps-left 0)
+                           :right-climber (body 646 296 :ledge-side :right
+                                                :ledge-hang-ticks-left 10 :ledge-grab-available? false
+                                                :air-jumps-left 0)}
+                 :projectiles []
+                 :next-event-id 1}
+          started (game/step world {:left-climber {:jump? true}
+                                    :right-climber {:jump? true}} dt 1)
+          after-stage-1 (nth (iterate #(game/step % {:left-climber {:attack? true :dash? true}} dt 2)
+                                      started)
+                             4)
+          finished (nth (iterate #(game/step % {} dt 3) after-stage-1) 4)]
+      (is (= 8 (get-in started [:players :left-climber :ledge-climb-ticks-left])))
+      (is (zero? (get-in started [:players :left-climber :ledge-hang-ticks-left])))
+      (is (close-to? 154 (get-in after-stage-1 [:players :left-climber :x])))
+      (is (close-to? 264 (get-in after-stage-1 [:players :left-climber :y])))
+      (is (= 4 (get-in after-stage-1 [:players :left-climber :ledge-climb-ticks-left])))
+      (is (zero? (get-in after-stage-1 [:players :left-climber :melee-strike-id])))
+      (is (nil? (get-in finished [:players :left-climber :ledge-side])))
+      (is (zero? (get-in finished [:players :left-climber :ledge-climb-ticks-left])))
+      (is (close-to? 186 (get-in finished [:players :left-climber :x])))
+      (is (close-to? 264 (get-in finished [:players :left-climber :y])))
+      (is (= 1 (get-in finished [:players :left-climber :air-jumps-left])))
+      (is (true? (get-in finished [:players :left-climber :ledge-grab-available?])))
+      (is (close-to? 614 (get-in finished [:players :right-climber :x])))
+      (is (close-to? 264 (get-in finished [:players :right-climber :y])))
+      (is (= 1 (get-in finished [:players :right-climber :air-jumps-left])))))
+
+  (testing "blocked climb stays hanging; mid-climb cancel releases from current position without snap-back; unblocked hit releases climb"
+    (let [blocker {:id :blocker :type :solid :x 175 :y 250 :width 20 :height 30 :color "#9c9c9c"}
+          blocked-world {:blast-bounds (:blast-bounds game/initial-world)
+                         :platforms (conj (:platforms game/initial-world) blocker)
+                         :players {:hanger (body 154 296 :ledge-side :left
+                                                 :ledge-hang-ticks-left 10 :ledge-grab-available? false)}
+                         :projectiles []
+                         :next-event-id 1}
+          blocked-step (game/step blocked-world {:hanger {:jump? true}} dt 1)
+          climb-world {:blast-bounds (:blast-bounds game/initial-world)
+                       :platforms (:platforms game/initial-world)
+                       :players {:canceller (body 154 280 :ledge-side :left
+                                                  :ledge-climb-ticks-left 6 :ledge-grab-available? false)
+                                 :victim (body 162 264 :ledge-side :left
+                                               :ledge-climb-ticks-left 3 :ledge-grab-available? false)
+                                 :attacker (body 190 264 :facing :left)}
+                       :projectiles []
+                       :next-event-id 1}
+          cancelled (game/step (update climb-world :players select-keys [:canceller])
+                               {:canceller {:drop? true}} dt 1)
+          hit-climb (game/step (update climb-world :players select-keys [:victim :attacker])
+                               {:attacker {:attack? true}} dt 1)]
+      (is (= :left (get-in blocked-step [:players :hanger :ledge-side])))
+      (is (= 9 (get-in blocked-step [:players :hanger :ledge-hang-ticks-left])))
+      (is (zero? (get-in blocked-step [:players :hanger :ledge-climb-ticks-left])))
+      (is (nil? (get-in cancelled [:players :canceller :ledge-side])))
+      (is (zero? (get-in cancelled [:players :canceller :ledge-climb-ticks-left])))
+      (is (close-to? 154 (get-in cancelled [:players :canceller :x])))
+      (is (> (get-in cancelled [:players :canceller :y]) 280))
+      (is (< (get-in cancelled [:players :canceller :y]) 282))
+      (is (nil? (get-in hit-climb [:players :victim :ledge-side])))
+      (is (zero? (get-in hit-climb [:players :victim :ledge-climb-ticks-left])))
+      (is (= 10 (get-in hit-climb [:players :victim :accumulated-percentage])))
+      (is (neg? (get-in hit-climb [:players :victim :knockback-vx]))))))

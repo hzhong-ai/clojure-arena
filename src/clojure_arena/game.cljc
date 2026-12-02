@@ -52,7 +52,8 @@
    :recover-cooldown-left 0 :recover-buffered? false
    :grenade-cooldown-left 0
    :nova-charge 0 :nova-windup-ticks-left 0
-   :ledge-side nil :ledge-hang-ticks-left 0 :ledge-grab-available? true
+   :ledge-side nil :ledge-hang-ticks-left 0 :ledge-climb-ticks-left 0
+   :ledge-grab-available? true
    :last-hit-by nil :last-hit-tick nil})
 
 (def local-player-fixtures
@@ -135,7 +136,8 @@
              :antiknockback-seconds-left 0 :antiknockback-buffered? false
              :recover-buffered? false
              :nova-windup-ticks-left 0
-             :ledge-side nil :ledge-hang-ticks-left 0 :ledge-grab-available? true
+             :ledge-side nil :ledge-hang-ticks-left 0 :ledge-climb-ticks-left 0
+             :ledge-grab-available? true
              :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0
              :spawn-locked? true :air-jumps-left 1
              :drop-through-platform-id nil :melee-cooldown-left 0
@@ -601,24 +603,73 @@
           [player windup-active? nova-detonating?] (advance-nova-windup player)
           dash-active? (pos? (:dash-ticks-left player))
           player (advance-melee-cooldown player dt)]
-      (if (ledge/hanging? player)
-        (let [remaining (max 0 (dec (:ledge-hang-ticks-left player 0)))]
-          (if (pos? remaining)
-            {:player (assoc player
-                            :ledge-hang-ticks-left remaining
-                            :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+      (cond
+        (ledge/climbing? player)
+        (if (or drop? (ledge/held-away? (:ledge-side player) horizontal))
+          (let [released (assoc (ledge/clear-ledge-state player)
+                                :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+                vx (accelerate-horizontal 0 horizontal dt)
+                {:keys [player segments]} (collide-platforms-with-segments
+                                            (-> released
+                                                (assoc :vx vx)
+                                                (update :vy + (* gravity dt)))
+                                            platforms dt nil)]
+            {:player (clear-drop-through player platforms)
              :grenade-cast? false
              :nova-detonating? false
-             :segments [(stationary-segment 0 1 player)]}
-            (let [released (assoc player :ledge-side nil :ledge-hang-ticks-left 0
-                                  :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
-                  {:keys [player segments]} (collide-platforms-with-segments
-                                              (update released :vy + (* gravity dt))
-                                              platforms dt nil)]
-              {:player (clear-drop-through player platforms)
+             :segments segments})
+          (let [{:keys [player segment]} (ledge/step-climb player platforms)]
+            {:player player
+             :grenade-cast? false
+             :nova-detonating? false
+             :segments [segment]}))
+
+        (ledge/hanging? player)
+        (cond
+          (or drop? (ledge/held-away? (:ledge-side player) horizontal))
+          (let [released (assoc (ledge/clear-ledge-state player)
+                                :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+                vx (accelerate-horizontal 0 horizontal dt)
+                {:keys [player segments]} (collide-platforms-with-segments
+                                            (-> released
+                                                (assoc :vx vx)
+                                                (update :vy + (* gravity dt)))
+                                            platforms dt nil)]
+            {:player (clear-drop-through player platforms)
+             :grenade-cast? false
+             :nova-detonating? false
+             :segments segments})
+
+          (and jump? (ledge/climb-path-clear? player platforms))
+          (let [climbing (assoc player
+                                :ledge-hang-ticks-left 0
+                                :ledge-climb-ticks-left ledge/climb-total-ticks
+                                :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)]
+            {:player climbing
+             :grenade-cast? false
+             :nova-detonating? false
+             :segments [(stationary-segment 0 1 climbing)]})
+
+          :else
+          (let [remaining (max 0 (dec (:ledge-hang-ticks-left player 0)))]
+            (if (pos? remaining)
+              {:player (assoc player
+                              :ledge-hang-ticks-left remaining
+                              :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
                :grenade-cast? false
                :nova-detonating? false
-               :segments segments})))
+               :segments [(stationary-segment 0 1 player)]}
+              (let [released (assoc (ledge/clear-ledge-state player)
+                                    :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+                    {:keys [player segments]} (collide-platforms-with-segments
+                                                (update released :vy + (* gravity dt))
+                                                platforms dt nil)]
+                {:player (clear-drop-through player platforms)
+                 :grenade-cast? false
+                 :nova-detonating? false
+                 :segments segments}))))
+
+        :else
         (let [player (-> player
                          (resolve-buffered-ability antiknockback? dash-active? windup-active?
                                                    :antiknockback-buffered?
@@ -809,7 +860,7 @@
          after-ledge-hits (reduce-kv
                             (fn [result player-id after-player]
                               (let [before-player (get targeted-players player-id)]
-                                (if (and (ledge/hanging? before-player)
+                                (if (and (ledge/on-ledge? before-player)
                                          (not (combat/antiknockback-active? before-player))
                                          (or (> (:accumulated-percentage after-player 0)
                                                 (:accumulated-percentage before-player 0))

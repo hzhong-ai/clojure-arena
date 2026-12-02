@@ -1,6 +1,8 @@
 (ns clojure-arena.ledge)
 
 (def hang-ticks 40)
+(def climb-stage-ticks 4)
+(def climb-total-ticks 8)
 (def capture-reach 32)
 (def main-platform-id :main)
 (def ^:private time-epsilon 1e-12)
@@ -11,14 +13,21 @@
        (some? (:ledge-side player))
        (pos? (:ledge-hang-ticks-left player 0))))
 
+(defn climbing? [player]
+  (and (map? player)
+       (= :active (:lifecycle player :active))
+       (some? (:ledge-side player))
+       (pos? (:ledge-climb-ticks-left player 0))))
+
 (defn on-ledge? [player]
-  (hanging? player))
+  (or (hanging? player) (climbing? player)))
 
 (defn clear-ledge-state [player]
-  (assoc player :ledge-side nil :ledge-hang-ticks-left 0))
+  (assoc player :ledge-side nil :ledge-hang-ticks-left 0 :ledge-climb-ticks-left 0))
 
 (defn reset-ledge-state [player]
-  (assoc player :ledge-side nil :ledge-hang-ticks-left 0 :ledge-grab-available? true))
+  (assoc player :ledge-side nil :ledge-hang-ticks-left 0 :ledge-climb-ticks-left 0
+         :ledge-grab-available? true))
 
 (defn main-platform [platforms]
   (first (filter #(= main-platform-id (:id %)) platforms)))
@@ -36,6 +45,80 @@
       :left {:x (- x radius) :y (+ y radius)}
       :right {:x (+ x radius) :y (+ y radius)}
       nil)))
+
+(defn climb-destination [platform side radius]
+  (when-let [{:keys [x y]} (corner-position platform side)]
+    (case side
+      :left {:x (+ x radius) :y (- y radius)}
+      :right {:x (- x radius) :y (- y radius)}
+      nil)))
+
+(defn- segment-solid-overlap?
+  [x-lo x-hi y-lo y-hi radius platform]
+  (let [px0 (:x platform)
+        px1 (+ px0 (:width platform))
+        py0 (:y platform)
+        py1 (+ py0 (:height platform))
+        dx (cond (< x-hi px0) (- px0 x-hi)
+                 (> x-lo px1) (- x-lo px1)
+                 :else 0)
+        dy (cond (< y-hi py0) (- py0 y-hi)
+                 (> y-lo py1) (- y-lo py1)
+                 :else 0)
+        clearance (- radius 1e-6)]
+    (< (+ (* dx dx) (* dy dy)) (* clearance clearance))))
+
+(defn climb-path-clear?
+  "True when both the vertical rise outside the side and the horizontal finish
+  at supported-top height are free of :solid obstacles."
+  [player platforms]
+  (let [side (:ledge-side player)
+        radius (:radius player 16)
+        main (main-platform platforms)
+        anchor (anchor-position main side radius)
+        dest (climb-destination main side radius)]
+    (boolean
+      (and main anchor dest
+           (let [solids (filter #(= :solid (:type %)) platforms)
+                 ax (:x anchor)
+                 ay (:y anchor)
+                 dx (:x dest)
+                 dy (:y dest)
+                 x-lo (min ax dx)
+                 x-hi (max ax dx)]
+             (not-any? (fn [solid]
+                         (or (segment-solid-overlap? ax ax dy ay radius solid)
+                             (segment-solid-overlap? x-lo x-hi dy dy radius solid)))
+                       solids))))))
+
+(defn step-climb
+  "Advances one tick of a two-stage ledge climb. Returns {:player :segment}."
+  [player platforms]
+  (let [side (:ledge-side player)
+        radius (:radius player 16)
+        main (main-platform platforms)
+        anchor (anchor-position main side radius)
+        dest (climb-destination main side radius)
+        ticks-left (:ledge-climb-ticks-left player 0)
+        next-ticks (max 0 (dec ticks-left))
+        step-x (/ (- (:x dest) (:x anchor)) climb-stage-ticks)
+        step-y (/ (- (:y dest) (:y anchor)) climb-stage-ticks)
+        [next-x next-y] (if (>= next-ticks climb-stage-ticks)
+                          [(:x player) (+ (:y player) step-y)]
+                          [(+ (:x player) step-x) (:y dest)])
+        updated (if (zero? next-ticks)
+                  (assoc player
+                         :x (:x dest) :y (:y dest)
+                         :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0
+                         :ledge-side nil :ledge-hang-ticks-left 0 :ledge-climb-ticks-left 0
+                         :air-jumps-left 1 :ledge-grab-available? true :spawn-locked? false)
+                  (assoc player
+                         :x next-x :y next-y
+                         :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0
+                         :ledge-climb-ticks-left next-ticks))]
+    {:player updated
+     :segment {:t0 0 :t1 1 :x0 (:x player) :y0 (:y player)
+               :x1 (:x updated) :y1 (:y updated) :radius radius}}))
 
 (defn held-away? [side horizontal]
   (case side

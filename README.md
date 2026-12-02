@@ -6,8 +6,9 @@ Clojure, ClojureScript and immutable shared simulation. The core route
 (74), percentage recovery (75), unified multi-source combat (76), Impulse grenade
 flight, swept contacts and detonations (77–78), ring-out attribution (79),
 match-scoped Nova charge (80), Nova windup and radial blast (81) and
-main-platform ledge capture and hang (82) are complete (81/87; 73 skipped).
-Ledge climb/release and polish (checkpoints 83–87) are planned and pending.
+main-platform ledge capture, hang and two-stage climb (82–83) are complete
+(82/87; 73 skipped). Monochrome consolidation, verification and guides
+(checkpoints 84–87) are planned and pending.
 Each checkpoint has one Conventional Commit.
 
 ## Play
@@ -43,8 +44,9 @@ opponent hit credit eliminations alongside self-falls without changing victory
 ranking, and melee/grenade damage and eliminations fill a match-scoped Nova
 charge meter (0–100). At 100 charge, F spends the meter to wind up for 0.25 s
 and detonate a 125 px radial Nova blast (+65 %, high knockback, zero damage
-charge); `:main` corners support bounded ledge capture and 40-tick hang, with
-ledge climb/release and polish planned in checkpoints 83–87.
+charge); `:main` corners support bounded ledge capture, 40-tick hang, S/away
+release and two-stage W climb, with monochrome polish and verification planned
+in checkpoints 84–87.
 
 ## Verify and inspect
 
@@ -59,7 +61,7 @@ an automated pass does not establish those results.
 - [Language manual in Spanish](docs/language-guide.md)
 - [Local verification](docs/simulation-verification.md) and [multiplayer verification](docs/multiplayer-verification.md)
 - [Monochrome design system](docs/design-system.md)
-- [Implementation roadmap (81/87 complete)](docs/implementation-roadmap.md)
+- [Implementation roadmap (82/87 complete)](docs/implementation-roadmap.md)
 
 ## License
 

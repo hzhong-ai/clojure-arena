@@ -286,23 +286,32 @@
             (set! (.-lineWidth context) previous-width)))))))
 
 (defn draw-ledge-cue
-  "Draws a neutral monochrome hang indicator on the main-platform corner and body edge."
+  "Draws a neutral monochrome hang or climb indicator on the main-platform corner and body edge."
   [canvas platforms {:keys [x y radius ledge-side] :as player}]
   (when (ledge/on-ledge? player)
     (let [context (.getContext canvas "2d")
           previous-stroke (.-strokeStyle context)
           previous-width (.-lineWidth context)
           side-sign (if (= ledge-side :left) 1 -1)
-          edge-x (+ x (* side-sign (or radius 16)))
-          corner (ledge/corner-position (ledge/main-platform platforms) ledge-side)]
+          body-radius (or radius 16)
+          edge-x (+ x (* side-sign body-radius))
+          main (ledge/main-platform platforms)
+          corner (ledge/corner-position main ledge-side)
+          dest (when (ledge/climbing? player)
+                 (ledge/climb-destination main ledge-side body-radius))]
       (try
         (set! (.-strokeStyle context) "#f2f2f2")
         (set! (.-lineWidth context) 2)
         (.beginPath context)
         (if corner
           (do
-            (.moveTo context edge-x y)
-            (.lineTo context (:x corner) (:y corner))
+            (if dest
+              (do
+                (.moveTo context x y)
+                (.lineTo context (:x dest) (:y dest)))
+              (do
+                (.moveTo context edge-x y)
+                (.lineTo context (:x corner) (:y corner))))
             (.moveTo context (:x corner) (+ (:y corner) 8))
             (.lineTo context (:x corner) (:y corner))
             (.lineTo context (+ (:x corner) (* side-sign 8)) (:y corner)))
@@ -332,9 +341,10 @@
 
 (defn player-state-label [player]
   (case (:lifecycle player :active)
-    :active (str (if (ledge/hanging? player)
-                   "Colgado"
-                   "Activo")
+    :active (str (cond
+                   (ledge/climbing? player) "Escalando"
+                   (ledge/hanging? player) "Colgado"
+                   :else "Activo")
                  (when (pos? (:nova-windup-ticks-left player 0))
                    " · Cargando Nova")
                  (when (game/protected-player? player)

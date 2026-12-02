@@ -2,15 +2,15 @@
 
 ## Status and scope
 
-**81 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**82 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
 (percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
 (swept grenade contacts and detonations), 79 (ring-out eliminations and
 self-falls attribution), 80 (match-scoped Nova charge), 81 (Nova windup and
-radial blast) and 82 (main-platform ledge capture and hang) are complete; 73
-(match-scoped timers) was skipped; checkpoints 83–87 (ledge climb/release and
-monochrome presentation) are planned and pending.
-The target is a
+radial blast), 82 (main-platform ledge capture and hang) and 83 (two-stage
+ledge climb and release) are complete; 73 (match-scoped timers) was skipped;
+checkpoints 84–87 (monochrome consolidation, verification, and guides) are
+planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1269,7 +1269,7 @@ recovery on `:main` without enabling stalling.
 
 ### 83 — Add two-stage ledge climb and release rules
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Fresh `S` (priority over `W`) or held movement away releases a
   hanging body from the anchor with `vy = 0` and resumes gravity, taking the first slot of
   the locomotion order (ledge release/climb, `S` drop, `W` jump, dash). Fresh `W` starts a

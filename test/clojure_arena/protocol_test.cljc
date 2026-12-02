@@ -299,6 +299,14 @@
                    [:world :players :player-1]
                    (assoc (get-in finished-world [:players :player-1])
                           :ledge-side :left :ledge-hang-ticks-left 10 :ledge-grab-available? false))
+         (update-in snapshot [:world :players player-id] dissoc :ledge-climb-ticks-left)
+         (update-in snapshot [:world :players player-id] assoc :ledge-climb-ticks-left -1)
+         (update-in snapshot [:world :players player-id] assoc :ledge-climb-ticks-left 9)
+         (update-in snapshot [:world :players player-id]
+                    assoc :ledge-side :left :ledge-hang-ticks-left 5 :ledge-climb-ticks-left 4
+                    :ledge-grab-available? false)
+         (update-in snapshot [:world :players player-id]
+                    assoc :ledge-side nil :ledge-climb-ticks-left 4)
          (update snapshot :world dissoc :projectiles)
          (update snapshot :world dissoc :next-event-id)
          (assoc-in snapshot [:world :projectiles] nil)
@@ -416,6 +424,10 @@
            (update-in snapshot [:world :players player-id]
                       assoc :ledge-side :left :ledge-hang-ticks-left 40 :ledge-grab-available? false))
           "active ledge hang within 1..40 is valid in running")
+      (is (protocol/snapshot-message?
+           (update-in snapshot [:world :players player-id]
+                      assoc :ledge-side :left :ledge-climb-ticks-left 8 :ledge-grab-available? false))
+          "active ledge climb within 1..8 is valid in running")
       (is (protocol/snapshot-message? (assoc snapshot :world finished-world))
           "a finished world with empty projectiles is valid")
       (is (protocol/snapshot-message?

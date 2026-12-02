@@ -28,7 +28,8 @@
                      :antiknockback-seconds-left :antiknockback-cooldown-left
                      :antiknockback-buffered? :recover-cooldown-left :recover-buffered?
                      :grenade-cooldown-left :nova-charge :nova-windup-ticks-left
-                     :ledge-side :ledge-hang-ticks-left :ledge-grab-available?
+                     :ledge-side :ledge-hang-ticks-left :ledge-climb-ticks-left
+                     :ledge-grab-available?
                      :last-hit-by :last-hit-tick})
 (def projectile-fields #{:id :kind :owner-id :x :y :vx :vy :radius :lifetime-seconds-left})
 
@@ -153,16 +154,20 @@
 (defn- ledge-state? [player]
   (let [side (:ledge-side player)
         hang-ticks (:ledge-hang-ticks-left player)
+        climb-ticks (:ledge-climb-ticks-left player)
         grab-available? (:ledge-grab-available? player)]
     (and (contains? #{nil :left :right} side)
          (safe-nonnegative-integer? hang-ticks)
          (<= hang-ticks ledge/hang-ticks)
+         (safe-nonnegative-integer? climb-ticks)
+         (<= climb-ticks ledge/climb-total-ticks)
          (boolean? grab-available?)
          (if (some? side)
            (and (= :active (:lifecycle player))
-                (pos? hang-ticks)
-                (not grab-available?))
-           (zero? hang-ticks)))))
+                (not grab-available?)
+                (or (pos? hang-ticks) (pos? climb-ticks))
+                (not (and (pos? hang-ticks) (pos? climb-ticks))))
+           (and (zero? hang-ticks) (zero? climb-ticks))))))
 
 (defn- player? [player semisolid-platform-ids]
   (let [drop-through-id (:drop-through-platform-id player)]

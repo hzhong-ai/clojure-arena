@@ -345,3 +345,34 @@
         (client/render-match! initial)
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo" (.-textContent lifecycle))))))))
+
+(deftest ledge-climb-updates-only-state-text-in-retained-row
+  (let [dom (hud/make-dom)
+        counters (:counters dom)
+        initial (hud/sample-world)
+        hanging (-> initial
+                    (assoc-in [:players :player-1 :ledge-side] :left)
+                    (assoc-in [:players :player-1 :ledge-hang-ticks-left] 20))
+        climbing-start (-> hanging
+                           (assoc-in [:players :player-1 :ledge-hang-ticks-left] 0)
+                           (assoc-in [:players :player-1 :ledge-climb-ticks-left] 8))
+        climbing-mid (assoc-in climbing-start [:players :player-1 :ledge-climb-ticks-left] 4)]
+    (with-dom dom (fn []
+      (reset-client!)
+      (client/render-match! hanging)
+      (let [row (hud/row-for dom "player-1")
+            lifecycle (:lifecycle (hud/row-fields row))]
+        (is (= "Colgado" (.-textContent lifecycle)))
+        (hud/reset-counters! counters)
+        (client/render-match! climbing-start)
+        (is (identical? row (hud/row-for dom "player-1")))
+        (is (= 0 (:created @counters)))
+        (is (= 1 (:text-writes @counters)))
+        (is (= "Escalando" (.-textContent lifecycle)))
+        (hud/reset-counters! counters)
+        (client/render-match! climbing-mid)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
+            "climb countdown ticks do not rewrite the retained row")
+        (client/render-match! initial)
+        (is (= 1 (:text-writes @counters)))
+        (is (= "Activo" (.-textContent lifecycle))))))))

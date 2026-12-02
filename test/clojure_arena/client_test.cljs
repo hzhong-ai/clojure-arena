@@ -958,4 +958,14 @@
     (is (= [["#f2f2f2" 2]] @strokes))
     (is (= "#123456" (.-strokeStyle context)))
     (is (= 4 (.-lineWidth context)))
-    (is (= "Colgado" (client/player-state-label hanging)))))
+    (is (= "Colgado" (client/player-state-label hanging)))
+    (reset! lines [])
+    (reset! strokes [])
+    (let [climbing (assoc idle :ledge-side :left :ledge-hang-ticks-left 0
+                          :ledge-climb-ticks-left 8 :ledge-grab-available? false)]
+      (client/draw-ledge-cue canvas platforms climbing)
+      (is (some #{[:line 186 264]} @lines) "climbing cue points to the climb destination")
+      (is (= [["#f2f2f2" 2]] @strokes))
+      (is (= "#123456" (.-strokeStyle context)))
+      (is (= 4 (.-lineWidth context)))
+      (is (= "Escalando" (client/player-state-label climbing))))))
