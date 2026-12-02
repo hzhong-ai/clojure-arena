@@ -2,16 +2,16 @@
 
 ## Status and scope
 
-**83 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**84 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
 (percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
 (swept grenade contacts and detonations), 79 (ring-out eliminations and
 self-falls attribution), 80 (match-scoped Nova charge), 81 (Nova windup and
 radial blast), 82 (main-platform ledge capture and hang), 83 (two-stage ledge
-climb and release) and 84 (monochrome ability, projectile, and ledge cues) are
-complete; 73 (match-scoped timers) was skipped; checkpoints 85–87 (retained HUD
-consolidation, multiplayer verification, and guides) are planned and pending.
-The target is a
+climb and release), 84 (monochrome ability, projectile, and ledge cues) and 85
+(retained ability HUD and responsive layout) are complete; 73 (match-scoped
+timers) was skipped; checkpoints 86–87 (multiplayer verification and final
+guides) are planned and pending. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1315,7 +1315,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 85 — Consolidate the retained ability HUD and responsive layout
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Review the retained-row fields added in 72–83 together
   (`Shift`/`Q`/`E`/`R` readiness and cooldowns, `Q` remaining seconds, Dash/Nova
   windup/ledge state, Nova charge bar, eliminations/self-falls) and the attribution

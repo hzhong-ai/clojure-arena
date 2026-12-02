@@ -6,10 +6,10 @@ Clojure, ClojureScript and immutable shared simulation. The core route
 (74), percentage recovery (75), unified multi-source combat (76), Impulse grenade
 flight, swept contacts and detonations (77–78), ring-out attribution (79),
 match-scoped Nova charge (80), Nova windup and radial blast (81) and
-main-platform ledge capture, hang and two-stage climb (82–83) and monochrome
-cue harmonization (84) are complete (83/87; 73 skipped). Retained HUD
-consolidation, verification and guides (checkpoints 85–87) are planned and
-pending.
+main-platform ledge capture, hang and two-stage climb (82–83), monochrome
+cue harmonization (84) and retained ability HUD consolidation (85) are complete
+(84/87; 73 skipped). Multiplayer verification and final guides (checkpoints
+86–87) are planned and pending.
 Each checkpoint has one Conventional Commit.
 
 ## Play
@@ -62,7 +62,7 @@ an automated pass does not establish those results.
 - [Language manual in Spanish](docs/language-guide.md)
 - [Local verification](docs/simulation-verification.md) and [multiplayer verification](docs/multiplayer-verification.md)
 - [Monochrome design system](docs/design-system.md)
-- [Implementation roadmap (83/87 complete)](docs/implementation-roadmap.md)
+- [Implementation roadmap (84/87 complete)](docs/implementation-roadmap.md)
 
 ## License
 

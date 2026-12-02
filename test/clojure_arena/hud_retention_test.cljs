@@ -376,3 +376,63 @@
         (client/render-match! initial)
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo" (.-textContent lifecycle))))))))
+
+(deftest consolidated-ability-hud-preserves-zero-writes-and-waiting-eliminated-states
+  (let [dom (hud/make-dom)
+        counters (:counters dom)
+        rich-player (-> (hud/sample-player "#22d3ee" 200)
+                        (assoc :dash-cooldown-left 2.4
+                               :antiknockback-seconds-left 4.4
+                               :recover-cooldown-left 11.4
+                               :grenade-cooldown-left 12.4
+                               :nova-charge 42.5
+                               :nova-windup-ticks-left 8
+                               :ledge-side :left
+                               :ledge-hang-ticks-left 30))
+        base (-> (hud/sample-world)
+                 (assoc-in [:players :player-1] rich-player)
+                 (assoc-in [:match :contenders :player-1] {:eliminations 3 :self-falls 1}))
+        movement-and-fractional (-> base
+                                    (assoc-in [:players :player-1 :x] 220)
+                                    (assoc-in [:players :player-1 :y] 180)
+                                    (assoc-in [:players :player-1 :vx] 50)
+                                    (assoc-in [:players :player-1 :vy] -20)
+                                    (assoc-in [:players :player-1 :facing] :left)
+                                    (assoc-in [:players :player-1 :dash-cooldown-left] 2.1)
+                                    (assoc-in [:players :player-1 :antiknockback-seconds-left] 4.1)
+                                    (assoc-in [:players :player-1 :recover-cooldown-left] 11.1)
+                                    (assoc-in [:players :player-1 :grenade-cooldown-left] 12.1)
+                                    (assoc-in [:players :player-1 :nova-charge] 42.54)
+                                    (assoc-in [:players :player-1 :nova-windup-ticks-left] 3)
+                                    (assoc-in [:players :player-1 :ledge-hang-ticks-left] 12))
+        eliminated (assoc-in base [:players :player-1 :lifecycle] :eliminated)
+        waiting (assoc-in base [:match :phase] :waiting)]
+    (with-dom dom (fn []
+      (reset-client!)
+      (client/render-match! base)
+      (let [row (hud/row-for dom "player-1")
+            fields (hud/row-fields row)
+            standing-row (first (hud/children (get @(:nodes dom) "match-standings")))]
+        (is (= "Dash en 3 s" (.-textContent (:dash fields))))
+        (is (= "Q activa 5 s" (.-textContent (:antiknockback fields))))
+        (is (= "E en 12 s" (.-textContent (:recover fields))))
+        (is (= "R en 13 s" (.-textContent (:grenade fields))))
+        (is (= "Eliminaciones: 3 · Autocaídas: 1" (.-textContent (:attribution fields))))
+        (is (= "Nova 42.5/100" (.-textContent (:nova fields))))
+        (is (= "Eliminaciones: 0 · Autocaídas: 0"
+               (.-textContent (aget (.-children standing-row) 4))))
+        (hud/reset-counters! counters)
+        (client/render-match! movement-and-fractional)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
+            "movement and fractional ticks write nothing across all consolidated HUD fields")
+        (is (identical? row (hud/row-for dom "player-1")))
+        (client/render-match! eliminated)
+        (is (= "Eliminado" (.-textContent (:lifecycle fields))))
+        (hud/reset-counters! counters)
+        (client/render-match! eliminated)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters))
+        (client/render-match! waiting)
+        (is (= "Esperando jugadores" (.-textContent (:lifecycle fields))))
+        (hud/reset-counters! counters)
+        (client/render-match! waiting)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters)))))))
