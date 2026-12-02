@@ -291,3 +291,30 @@
         (hud/reset-counters! counters)
         (client/render-match! charged)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)))))))
+
+(deftest nova-windup-updates-only-state-text-in-retained-row
+  (let [dom (hud/make-dom)
+        counters (:counters dom)
+        initial (hud/sample-world)
+        windup-start (assoc-in initial [:players :player-1 :nova-windup-ticks-left] 10)
+        windup-mid (assoc-in initial [:players :player-1 :nova-windup-ticks-left] 5)
+        windup-end (assoc-in initial [:players :player-1 :nova-windup-ticks-left] 0)]
+    (with-dom dom (fn []
+      (reset-client!)
+      (client/render-match! initial)
+      (let [row (hud/row-for dom "player-1")
+            lifecycle (:lifecycle (hud/row-fields row))]
+        (is (= "Activo" (.-textContent lifecycle)))
+        (hud/reset-counters! counters)
+        (client/render-match! windup-start)
+        (is (identical? row (hud/row-for dom "player-1")))
+        (is (= 0 (:created @counters)))
+        (is (= 1 (:text-writes @counters)))
+        (is (= "Activo · Cargando Nova" (.-textContent lifecycle)))
+        (hud/reset-counters! counters)
+        (client/render-match! windup-mid)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
+            "countdown ticks during windup do not rewrite the retained row")
+        (client/render-match! windup-end)
+        (is (= 1 (:text-writes @counters)))
+        (is (= "Activo" (.-textContent lifecycle))))))))

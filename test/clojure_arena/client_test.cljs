@@ -914,3 +914,27 @@
                   client/draw-player (fn [_ _] nil)]
       (draw-scene canvas (assoc game/initial-world :players {} :projectiles [grenade])))
     (is (= [[422 152 6]] @arcs) "draw-world renders live projectiles")))
+
+(deftest draw-nova-windup-cue-expands-monochrome-outline-and-restores-canvas
+  (let [arcs (atom [])
+        strokes (atom [])
+        context #js {:strokeStyle "#123456" :lineWidth 4
+                     :beginPath (fn [])
+                     :arc (fn [x y radius _ _] (swap! arcs conj [x y radius]))}
+        _ (aset context "stroke" (fn [] (swap! strokes conj [(.-strokeStyle context) (.-lineWidth context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        player (game/make-player "#22d3ee" 200 180)]
+    (client/draw-nova-windup-cue canvas player)
+    (is (empty? @arcs) "idle players do not draw a windup outline")
+    (client/draw-nova-windup-cue canvas (assoc player :nova-windup-ticks-left 10))
+    (client/draw-nova-windup-cue canvas (assoc player :nova-windup-ticks-left 1))
+    (let [[[x1 y1 r1] [x2 y2 r2]] @arcs]
+      (is (= [200 180] [x1 y1]))
+      (is (= [200 180] [x2 y2]))
+      (is (< (:radius player) r1 r2))
+      (is (= game/nova-blast-radius r2)))
+    (is (= [["#f2f2f2" 2] ["#f2f2f2" 2]] @strokes))
+    (is (= "#123456" (.-strokeStyle context)))
+    (is (= 4 (.-lineWidth context)))
+    (is (= "Activo · Cargando Nova"
+           (client/player-state-label (assoc player :nova-windup-ticks-left 5))))))

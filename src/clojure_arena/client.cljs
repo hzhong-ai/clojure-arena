@@ -262,6 +262,28 @@
         (set! (.-strokeStyle context) previous-stroke)
         (set! (.-lineWidth context) previous-width)))))
 
+(defn draw-nova-windup-cue
+  "Draws an expanding neutral outline toward 125 px while Nova winds up."
+  [canvas {:keys [x y radius nova-windup-ticks-left]}]
+  (let [ticks-left (or nova-windup-ticks-left 0)]
+    (when (pos? ticks-left)
+      (let [context (.getContext canvas "2d")
+            previous-stroke (.-strokeStyle context)
+            previous-width (.-lineWidth context)
+            progress (max 0 (min 1 (/ (- (inc game/nova-windup-ticks) ticks-left)
+                                      game/nova-windup-ticks)))
+            start-radius (or radius 16)
+            outline-radius (+ start-radius (* (- game/nova-blast-radius start-radius) progress))]
+        (try
+          (set! (.-strokeStyle context) "#f2f2f2")
+          (set! (.-lineWidth context) 2)
+          (.beginPath context)
+          (.arc context x y outline-radius 0 (* 2 js/Math.PI))
+          (.stroke context)
+          (finally
+            (set! (.-strokeStyle context) previous-stroke)
+            (set! (.-lineWidth context) previous-width)))))))
+
 (defn draw-world [canvas {:keys [platforms players projectiles match]}]
   (let [controlled-id (controlled-player-id)]
     (draw-background canvas)
@@ -269,6 +291,7 @@
     (doseq [[player-id player] players
             :when (drawable-player? match player-id player)]
       (draw-dash-cue canvas player)
+      (draw-nova-windup-cue canvas player)
       (draw-player canvas player)
       (draw-antiknockback-cue canvas player)
       (when (= player-id controlled-id)
@@ -278,9 +301,12 @@
 
 (defn player-state-label [player]
   (case (:lifecycle player :active)
-    :active (str "Activo" (when (game/protected-player? player)
-                             (str " · Protegido "
-                                  (js/Math.ceil (:protection-seconds-left player)) " s")))
+    :active (str "Activo"
+                 (when (pos? (:nova-windup-ticks-left player 0))
+                   " · Cargando Nova")
+                 (when (game/protected-player? player)
+                   (str " · Protegido "
+                        (js/Math.ceil (:protection-seconds-left player)) " s")))
     :respawning (str "Reapareciendo en " (js/Math.ceil (:respawn-seconds-left player 0)) " s")
     :eliminated "Eliminado"
     :waiting "Esperando próxima partida"

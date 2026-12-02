@@ -79,12 +79,19 @@
        :winner-color (:color winner)
        :standings standings})))
 
+(defn- cancel-nova-windups [players]
+  (into {}
+        (map (fn [[player-id player]]
+               [player-id (assoc player :nova-windup-ticks-left 0)]))
+        players))
+
 (defn- finish-if-decided [world]
   (if (= :running (get-in world [:match :phase]))
     (if-let [result (result-for (get-in world [:match :contenders])
                                (get-in world [:match :time-seconds-left]))]
       (-> world
           (assoc :projectiles [])
+          (update :players cancel-nova-windups)
           (update :match assoc :phase :finished :result result
                   :intermission-seconds-left intermission-duration))
       world)

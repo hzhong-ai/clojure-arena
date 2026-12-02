@@ -29,6 +29,12 @@
 
 (def grenade-cooldown projectile/grenade-cooldown)
 
+(def nova-windup-ticks 10)
+(def nova-blast-radius 125)
+(def nova-hit-percentage 65)
+(def nova-base-impulse 400)
+(def nova-percentage-scale 4)
+
 (defn make-player [color x y]
   {:x x :y y :spawn-x x :spawn-y y
    :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0 :radius 16
@@ -44,7 +50,7 @@
    :antiknockback-buffered? false
    :recover-cooldown-left 0 :recover-buffered? false
    :grenade-cooldown-left 0
-   :nova-charge 0
+   :nova-charge 0 :nova-windup-ticks-left 0
    :last-hit-by nil :last-hit-tick nil})
 
 (def local-player-fixtures
@@ -126,6 +132,7 @@
              :dash-ticks-left 0 :dash-stopped? false
              :antiknockback-seconds-left 0 :antiknockback-buffered? false
              :recover-buffered? false
+             :nova-windup-ticks-left 0
              :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0
              :spawn-locked? true :air-jumps-left 1
              :drop-through-platform-id nil :melee-cooldown-left 0
@@ -507,11 +514,12 @@
 (defn- resolve-buffered-ability
   "Accepts an ability before movement and damage. A request during an active
   dash is buffered and retried on the first tick after the dash; one that is
-  still not ready then is discarded."
-  [player requested? dash-active? buffered-key ready? activate]
+  still not ready then is discarded. An active Nova windup discards requests."
+  [player requested? dash-active? windup-active? buffered-key ready? activate]
   (let [wanted? (or requested? (get player buffered-key false))]
     (cond
       (not wanted?) player
+      windup-active? (assoc player buffered-key false)
       dash-active? (assoc player buffered-key true)
       (and (not (:spawn-locked? player)) (ready? player))
       (assoc (activate player) buffered-key false)
@@ -551,25 +559,49 @@
          :grenade-cooldown-left grenade-cooldown
          :protection-seconds-left 0))
 
+(defn- nova-ready? [player]
+  (and (active-player? player)
+       (not (:spawn-locked? player))
+       (== (:nova-charge player 0) combat/nova-charge-max)))
+
+(defn- accept-nova [player]
+  (assoc player
+         :nova-charge 0
+         :nova-windup-ticks-left nova-windup-ticks
+         :protection-seconds-left 0))
+
+(defn- advance-nova-windup
+  "Counts down an active Nova windup before this tick's requests.
+  Returns [updated-player windup-active? detonating?]."
+  [player]
+  (let [previous (:nova-windup-ticks-left player 0)
+        remaining (max 0 (dec previous))]
+    [(assoc player :nova-windup-ticks-left remaining)
+     (pos? previous)
+     (= 1 previous)]))
+
 (defn- clamp-voluntary-speed [vx]
   (max (- horizontal-speed) (min horizontal-speed vx)))
 
 (defn- step-player-with-actions
   [player platforms
-   {:keys [horizontal jump? drop? attack? dash? antiknockback? recover? grenade?]
+   {:keys [horizontal jump? drop? attack? dash? antiknockback? recover? grenade? nova?]
     :or {horizontal 0 jump? false drop? false attack? false dash? false
-         antiknockback? false recover? false grenade? false}}
+         antiknockback? false recover? false grenade? false nova? false}}
    dt has-live-grenade?]
   (if-not (active-player? player)
-    {:player player :grenade-cast? false :segments []}
+    {:player player :grenade-cast? false :nova-detonating? false :segments []}
     (let [player (clear-drop-through player platforms)
           dash-ended? (= 1 (:dash-ticks-left player 0))
           player (-> player (advance-dash dt) (advance-ability-timers dt))
+          [player windup-active? nova-detonating?] (advance-nova-windup player)
           dash-active? (pos? (:dash-ticks-left player))
           player (-> player
-                     (resolve-buffered-ability antiknockback? dash-active? :antiknockback-buffered?
+                     (resolve-buffered-ability antiknockback? dash-active? windup-active?
+                                               :antiknockback-buffered?
                                                antiknockback-ready? activate-antiknockback)
-                     (resolve-buffered-ability recover? dash-active? :recover-buffered?
+                     (resolve-buffered-ability recover? dash-active? windup-active?
+                                               :recover-buffered?
                                                recover-ready? activate-recover))
           locked? (:spawn-locked? player)
           horizontal (if (or locked? dash-active?) 0 horizontal)
@@ -579,20 +611,23 @@
                    :else player)
           support (supporting-platform player platforms)
           ;; One locomotion action per tick: drop, then jump, then dash.
-          dropping? (and (not locked?) (not dash-active?) drop?
+          dropping? (and (not locked?) (not dash-active?) (not windup-active?) drop?
                          (= :semisolid (:type support)))
-          jumping? (and (not locked?) (not dash-active?) (not dropping?) jump?
+          jumping? (and (not locked?) (not dash-active?) (not windup-active?)
+                        (not dropping?) jump?
                         (or (some? support) (pos? (:air-jumps-left player))))
-          dash-started? (and dash? (not locked?) (not dash-active?)
+          dash-started? (and dash? (not locked?) (not dash-active?) (not windup-active?)
                              (not dropping?) (not jumping?)
                              (zero? (:dash-cooldown-left player)))
           dashing-now? (or dash-active? dash-started?)
           player (advance-melee-cooldown player dt)
           offensive-action (combat/select-offensive-action
-                             (or locked? dashing-now?)
-                             {:grenade (and grenade? (grenade-ready? player has-live-grenade?))
+                             (or locked? dashing-now? windup-active?)
+                             {:nova (and nova? (nova-ready? player))
+                              :grenade (and grenade? (grenade-ready? player has-live-grenade?))
                               :melee (and attack? (melee-ready? player))})
           player (case offensive-action
+                   :nova (accept-nova player)
                    :grenade (accept-grenade player)
                    :melee (accept-melee player)
                    player)
@@ -621,6 +656,7 @@
           final-player (clear-drop-through player platforms)]
       {:player final-player
        :grenade-cast? (= :grenade offensive-action)
+       :nova-detonating? nova-detonating?
        :segments segments})))
 
 (defn step-player [player platforms input dt]
@@ -663,18 +699,36 @@
             players))
         detonations))
 
+(defn- nova-blast-events [next-event-id nova-detonators players]
+  (reduce (fn [[events next-id] owner-id]
+            (let [owner (get players owner-id)
+                  event (combat/radial-blast-event
+                          {:source-id [:nova next-id]
+                           :source-kind :nova
+                           :owner-id owner-id
+                           :center {:x (:x owner) :y (:y owner)}
+                           :radius nova-blast-radius
+                           :percentage nova-hit-percentage
+                           :base-impulse nova-base-impulse
+                           :percentage-scale nova-percentage-scale}
+                          players)]
+              [(conj events event) (inc next-id)]))
+          [[] next-event-id]
+          (sort-by pr-str nova-detonators)))
+
 (defn- step-world
   [world inputs-by-player dt simulation-tick]
    (let [players (:players world)
          existing-projectiles (:projectiles world [])
          next-event-id (:next-event-id world 1)
          bounds (:blast-bounds world)
-         {:keys [stepped-players grenade-casters player-segments]}
-         (reduce-kv (fn [{:keys [stepped-players grenade-casters player-segments]} player-id player]
+         {:keys [stepped-players grenade-casters nova-detonators player-segments]}
+         (reduce-kv (fn [{:keys [stepped-players grenade-casters nova-detonators player-segments]}
+                         player-id player]
                       (if (active-player? player)
                         (let [has-live? (projectile/owner-has-live-grenade?
                                           existing-projectiles player-id)
-                              {:keys [player grenade-cast? segments]}
+                              {:keys [player grenade-cast? nova-detonating? segments]}
                               (step-player-with-actions
                                 (step-protection player dt)
                                 (:platforms world)
@@ -683,18 +737,22 @@
                                 has-live?)
                               after-ring-out (resolve-ring-out player bounds)
                               survived? (active-player? after-ring-out)
-                              cast? (and grenade-cast? survived?)]
+                              cast? (and grenade-cast? survived?)
+                              detonate? (and nova-detonating? survived?)]
                           {:stepped-players (assoc stepped-players player-id after-ring-out)
                            :grenade-casters (cond-> grenade-casters cast? (conj player-id))
+                           :nova-detonators (cond-> nova-detonators detonate? (conj player-id))
                            :player-segments (cond-> player-segments
                                               survived? (assoc player-id segments))})
                         (let [respawned (step-respawn player dt)]
                           {:stepped-players (assoc stepped-players player-id respawned)
                            :grenade-casters grenade-casters
+                           :nova-detonators nova-detonators
                            :player-segments (cond-> player-segments
                                               (active-player? respawned)
                                               (assoc player-id [(stationary-segment 0 1 respawned)]))})))
-                    {:stepped-players {} :grenade-casters [] :player-segments {}}
+                    {:stepped-players {} :grenade-casters [] :nova-detonators []
+                     :player-segments {}}
                     players)
          active-owner-ids (set (keys player-segments))
          {:keys [projectiles detonations]}
@@ -715,8 +773,13 @@
            stepped-players stepped-players)
          melee-events (combat/pending-melee-events targeted-players)
          grenade-events (grenade-blast-events detonations targeted-players)
+         [nova-events next-event-id]
+         (nova-blast-events next-event-id nova-detonators targeted-players)
+         all-events (-> melee-events
+                        (into grenade-events)
+                        (into nova-events))
          {:keys [players]} (combat/resolve-hits targeted-players
-                                                (into melee-events grenade-events)
+                                                all-events
                                                 #{}
                                                 simulation-tick)
          resolved-players (mark-resolved-melee-strikes players melee-events)]
@@ -724,7 +787,8 @@
        (or (contains? world :projectiles)
            (contains? world :next-event-id)
            (seq live-projectiles)
-           (seq grenade-casters))
+           (seq grenade-casters)
+           (seq nova-detonators))
        (assoc :projectiles live-projectiles :next-event-id next-event-id))))
 
 (defn step

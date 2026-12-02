@@ -26,7 +26,7 @@
                      :dash-ticks-left :dash-cooldown-left :dash-stopped?
                      :antiknockback-seconds-left :antiknockback-cooldown-left
                      :antiknockback-buffered? :recover-cooldown-left :recover-buffered?
-                     :grenade-cooldown-left :nova-charge
+                     :grenade-cooldown-left :nova-charge :nova-windup-ticks-left
                      :last-hit-by :last-hit-tick})
 (def projectile-fields #{:id :kind :owner-id :x :y :vx :vy :radius :lifetime-seconds-left})
 
@@ -139,10 +139,14 @@
          (<= 0 cooldown projectile/grenade-cooldown))))
 
 (defn- nova-state? [player]
-  (let [charge (:nova-charge player)]
+  (let [charge (:nova-charge player)
+        windup (:nova-windup-ticks-left player)]
     (and (finite-number? charge)
          (<= 0 charge combat/nova-charge-max)
-         (or (zero? charge) (not= :waiting (:lifecycle player))))))
+         (or (zero? charge) (not= :waiting (:lifecycle player)))
+         (safe-nonnegative-integer? windup)
+         (<= windup game/nova-windup-ticks)
+         (or (zero? windup) (= :active (:lifecycle player))))))
 
 (defn- player? [player semisolid-platform-ids]
   (let [drop-through-id (:drop-through-platform-id player)]
@@ -343,7 +347,8 @@
                 (and (every? #(projectile? % players match-state next-event-id) projectiles)
                      (= (count projectiles) (count (set (map :id projectiles))))
                      (= (count projectiles) (count (set (map :owner-id projectiles)))))
-                (empty? projectiles))))))
+                (and (empty? projectiles)
+                     (every? #(zero? (:nova-windup-ticks-left %)) (vals players))))))))
 
 (defn decode [text]
   (let [reader #?(:clj (java.io.PushbackReader. (java.io.StringReader. text))

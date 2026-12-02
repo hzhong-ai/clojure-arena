@@ -2,14 +2,14 @@
 
 ## Status and scope
 
-**79 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**80 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
 (percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
 (swept grenade contacts and detonations), 79 (ring-out eliminations and
-self-falls attribution) and 80 (match-scoped Nova charge) are complete; 73
-(match-scoped timers) was skipped; checkpoints 81–87 (Nova blast, ledge
-recovery, and their monochrome presentation) are planned and pending. The
-target is a
+self-falls attribution), 80 (match-scoped Nova charge) and 81 (Nova windup and
+radial blast) are complete; 73 (match-scoped timers) was skipped; checkpoints
+82–87 (ledge recovery and its monochrome presentation) are planned and pending.
+The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1212,7 +1212,7 @@ blast.
 
 ### 81 — Add Nova windup and radial blast
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Accept `F` only at exact `100` charge, consuming `100`
   immediately (no separate cooldown), with highest offensive priority (`F > R > melee`),
   ending existing spawn protection before targeting that tick. Run a `0.25` s (`10` later

@@ -269,6 +269,18 @@
          (update-in snapshot [:world :players player-id] assoc :nova-charge infinity)
          (assoc-in (assoc snapshot :world waiting-world)
                    [:world :players :player-1 :nova-charge] 10)
+         (update-in snapshot [:world :players player-id] dissoc :nova-windup-ticks-left)
+         (update-in snapshot [:world :players player-id] assoc :nova-windup-ticks-left -1)
+         (update-in snapshot [:world :players player-id] assoc :nova-windup-ticks-left 11)
+         (update-in snapshot [:world :players player-id] assoc :nova-windup-ticks-left 1.5)
+         (update-in snapshot [:world :players player-id]
+                    assoc :nova-windup-ticks-left 5 :lifecycle :respawning :respawn-seconds-left 2)
+         (assoc-in (assoc snapshot :world waiting-world)
+                   [:world :players :player-1 :nova-windup-ticks-left] 5)
+         (assoc-in (assoc snapshot :world countdown-world)
+                   [:world :players :player-1 :nova-windup-ticks-left] 5)
+         (assoc-in (assoc snapshot :world finished-world)
+                   [:world :players :player-1 :nova-windup-ticks-left] 5)
          (update snapshot :world dissoc :projectiles)
          (update snapshot :world dissoc :next-event-id)
          (assoc-in snapshot [:world :projectiles] nil)
@@ -379,6 +391,9 @@
       (is (protocol/snapshot-message?
            (assoc-in snapshot [:world :players player-id :nova-charge] 100))
           "full 100 Nova charge is valid")
+      (is (protocol/snapshot-message?
+           (assoc-in snapshot [:world :players player-id :nova-windup-ticks-left] 10))
+          "active Nova windup within 1..10 is valid in running")
       (is (protocol/snapshot-message? (assoc snapshot :world finished-world))
           "a finished world with empty projectiles is valid")
       (is (protocol/snapshot-message?
