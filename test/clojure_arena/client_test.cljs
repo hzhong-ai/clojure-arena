@@ -938,3 +938,24 @@
     (is (= 4 (.-lineWidth context)))
     (is (= "Activo · Cargando Nova"
            (client/player-state-label (assoc player :nova-windup-ticks-left 5))))))
+
+(deftest draw-ledge-cue-uses-neutral-tokens-and-restores-canvas
+  (let [lines (atom [])
+        strokes (atom [])
+        context #js {:strokeStyle "#123456" :lineWidth 4
+                     :beginPath (fn [])
+                     :moveTo (fn [x y] (swap! lines conj [:move x y]))
+                     :lineTo (fn [x y] (swap! lines conj [:line x y]))}
+        _ (aset context "stroke" (fn [] (swap! strokes conj [(.-strokeStyle context) (.-lineWidth context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        platforms (:platforms game/initial-world)
+        idle (game/make-player "#22d3ee" 154 296)
+        hanging (assoc idle :ledge-side :left :ledge-hang-ticks-left 40 :ledge-grab-available? false)]
+    (client/draw-ledge-cue canvas platforms idle)
+    (is (empty? @lines) "idle players do not draw a ledge cue")
+    (client/draw-ledge-cue canvas platforms hanging)
+    (is (some #{[:line 170 280]} @lines) "cue connects to the :main left corner")
+    (is (= [["#f2f2f2" 2]] @strokes))
+    (is (= "#123456" (.-strokeStyle context)))
+    (is (= 4 (.-lineWidth context)))
+    (is (= "Colgado" (client/player-state-label hanging)))))

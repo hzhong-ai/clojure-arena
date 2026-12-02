@@ -1,5 +1,6 @@
 (ns clojure-arena.game
   (:require [clojure-arena.combat :as combat]
+            [clojure-arena.ledge :as ledge]
             [clojure-arena.projectile :as projectile]))
 
 (def horizontal-speed 220)
@@ -51,6 +52,7 @@
    :recover-cooldown-left 0 :recover-buffered? false
    :grenade-cooldown-left 0
    :nova-charge 0 :nova-windup-ticks-left 0
+   :ledge-side nil :ledge-hang-ticks-left 0 :ledge-grab-available? true
    :last-hit-by nil :last-hit-tick nil})
 
 (def local-player-fixtures
@@ -133,6 +135,7 @@
              :antiknockback-seconds-left 0 :antiknockback-buffered? false
              :recover-buffered? false
              :nova-windup-ticks-left 0
+             :ledge-side nil :ledge-hang-ticks-left 0 :ledge-grab-available? true
              :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0
              :spawn-locked? true :air-jumps-left 1
              :drop-through-platform-id nil :melee-cooldown-left 0
@@ -373,7 +376,8 @@
                    u1 (min 1 (/ (+ elapsed used-dt) dt))
                    resolved (resolve-contact player contact)
                    landed (if (grounded? resolved (:platform contact))
-                            (assoc resolved :air-jumps-left 1 :spawn-locked? false)
+                            (assoc resolved :air-jumps-left 1 :spawn-locked? false
+                                   :ledge-grab-available? true)
                             resolved)
                    segments (cond-> segments
                               (pos? used-dt)
@@ -596,68 +600,88 @@
           player (-> player (advance-dash dt) (advance-ability-timers dt))
           [player windup-active? nova-detonating?] (advance-nova-windup player)
           dash-active? (pos? (:dash-ticks-left player))
-          player (-> player
-                     (resolve-buffered-ability antiknockback? dash-active? windup-active?
-                                               :antiknockback-buffered?
-                                               antiknockback-ready? activate-antiknockback)
-                     (resolve-buffered-ability recover? dash-active? windup-active?
-                                               :recover-buffered?
-                                               recover-ready? activate-recover))
-          locked? (:spawn-locked? player)
-          horizontal (if (or locked? dash-active?) 0 horizontal)
-          player (cond
-                   (neg? horizontal) (assoc player :facing :left)
-                   (pos? horizontal) (assoc player :facing :right)
-                   :else player)
-          support (supporting-platform player platforms)
-          ;; One locomotion action per tick: drop, then jump, then dash.
-          dropping? (and (not locked?) (not dash-active?) (not windup-active?) drop?
-                         (= :semisolid (:type support)))
-          jumping? (and (not locked?) (not dash-active?) (not windup-active?)
-                        (not dropping?) jump?
-                        (or (some? support) (pos? (:air-jumps-left player))))
-          dash-started? (and dash? (not locked?) (not dash-active?) (not windup-active?)
-                             (not dropping?) (not jumping?)
-                             (zero? (:dash-cooldown-left player)))
-          dashing-now? (or dash-active? dash-started?)
-          player (advance-melee-cooldown player dt)
-          offensive-action (combat/select-offensive-action
-                             (or locked? dashing-now? windup-active?)
-                             {:nova (and nova? (nova-ready? player))
-                              :grenade (and grenade? (grenade-ready? player has-live-grenade?))
-                              :melee (and attack? (melee-ready? player))})
-          player (case offensive-action
-                   :nova (accept-nova player)
-                   :grenade (accept-grenade player)
-                   :melee (accept-melee player)
-                   player)
-          player (cond
-                   dropping? (assoc player :drop-through-platform-id (:id support))
-                   jumping? (apply-jump player platforms true)
-                   dash-started? (start-dash player)
-                   :else player)
-          previous-knockback-vx (:knockback-vx player 0)
-          knockback-vx (apply-horizontal-friction previous-knockback-vx dt)
-          previous-voluntary-vx (- (:vx player) previous-knockback-vx)
-          voluntary-vx (cond
-                         (and dashing-now? (:dash-stopped? player)) 0
-                         dashing-now? (* (facing-sign player) dash-speed)
-                         dash-ended? (accelerate-horizontal
-                                       (clamp-voluntary-speed previous-voluntary-vx)
-                                       horizontal dt)
-                         :else (accelerate-horizontal previous-voluntary-vx horizontal dt))
-          moving-player (assoc player :vx (+ voluntary-vx knockback-vx)
-                               :knockback-vx knockback-vx)
-          dash-direction (when (and dashing-now? (not (:dash-stopped? player)))
-                           (facing-sign player))
-          {:keys [player segments]} (collide-platforms-with-segments
-                                      (update moving-player :vy + (* gravity dt))
-                                      platforms dt dash-direction)
-          final-player (clear-drop-through player platforms)]
-      {:player final-player
-       :grenade-cast? (= :grenade offensive-action)
-       :nova-detonating? nova-detonating?
-       :segments segments})))
+          player (advance-melee-cooldown player dt)]
+      (if (ledge/hanging? player)
+        (let [remaining (max 0 (dec (:ledge-hang-ticks-left player 0)))]
+          (if (pos? remaining)
+            {:player (assoc player
+                            :ledge-hang-ticks-left remaining
+                            :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+             :grenade-cast? false
+             :nova-detonating? false
+             :segments [(stationary-segment 0 1 player)]}
+            (let [released (assoc player :ledge-side nil :ledge-hang-ticks-left 0
+                                  :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+                  {:keys [player segments]} (collide-platforms-with-segments
+                                              (update released :vy + (* gravity dt))
+                                              platforms dt nil)]
+              {:player (clear-drop-through player platforms)
+               :grenade-cast? false
+               :nova-detonating? false
+               :segments segments})))
+        (let [player (-> player
+                         (resolve-buffered-ability antiknockback? dash-active? windup-active?
+                                                   :antiknockback-buffered?
+                                                   antiknockback-ready? activate-antiknockback)
+                         (resolve-buffered-ability recover? dash-active? windup-active?
+                                                   :recover-buffered?
+                                                   recover-ready? activate-recover))
+              locked? (:spawn-locked? player)
+              horizontal (if (or locked? dash-active?) 0 horizontal)
+              player (cond
+                       (neg? horizontal) (assoc player :facing :left)
+                       (pos? horizontal) (assoc player :facing :right)
+                       :else player)
+              support (supporting-platform player platforms)
+              ;; One locomotion action per tick: drop, then jump, then dash.
+              dropping? (and (not locked?) (not dash-active?) (not windup-active?) drop?
+                             (= :semisolid (:type support)))
+              jumping? (and (not locked?) (not dash-active?) (not windup-active?)
+                            (not dropping?) jump?
+                            (or (some? support) (pos? (:air-jumps-left player))))
+              dash-started? (and dash? (not locked?) (not dash-active?) (not windup-active?)
+                                 (not dropping?) (not jumping?)
+                                 (zero? (:dash-cooldown-left player)))
+              dashing-now? (or dash-active? dash-started?)
+              offensive-action (combat/select-offensive-action
+                                 (or locked? dashing-now? windup-active?)
+                                 {:nova (and nova? (nova-ready? player))
+                                  :grenade (and grenade? (grenade-ready? player has-live-grenade?))
+                                  :melee (and attack? (melee-ready? player))})
+              player (case offensive-action
+                       :nova (accept-nova player)
+                       :grenade (accept-grenade player)
+                       :melee (accept-melee player)
+                       player)
+              player (cond
+                       dropping? (assoc player :drop-through-platform-id (:id support))
+                       jumping? (apply-jump player platforms true)
+                       dash-started? (start-dash player)
+                       :else player)
+              previous-knockback-vx (:knockback-vx player 0)
+              knockback-vx (apply-horizontal-friction previous-knockback-vx dt)
+              previous-voluntary-vx (- (:vx player) previous-knockback-vx)
+              voluntary-vx (cond
+                             (and dashing-now? (:dash-stopped? player)) 0
+                             dashing-now? (* (facing-sign player) dash-speed)
+                             dash-ended? (accelerate-horizontal
+                                           (clamp-voluntary-speed previous-voluntary-vx)
+                                           horizontal dt)
+                             :else (accelerate-horizontal previous-voluntary-vx horizontal dt))
+              moving-player (assoc player :vx (+ voluntary-vx knockback-vx)
+                                   :knockback-vx knockback-vx)
+              dash-direction (when (and dashing-now? (not (:dash-stopped? player)))
+                               (facing-sign player))
+              {:keys [player segments]} (collide-platforms-with-segments
+                                          (update moving-player :vy + (* gravity dt))
+                                          platforms dt dash-direction)
+              cleared-player (clear-drop-through player platforms)
+              {:keys [player segments]} (ledge/sweep-capture
+                                          cleared-player segments platforms horizontal)]
+          {:player player
+           :grenade-cast? (= :grenade offensive-action)
+           :nova-detonating? nova-detonating?
+           :segments segments})))))
 
 (defn step-player [player platforms input dt]
   (:player (step-player-with-actions player platforms input dt false)))
@@ -782,7 +806,21 @@
                                                 all-events
                                                 #{}
                                                 simulation-tick)
-         resolved-players (mark-resolved-melee-strikes players melee-events)]
+         after-ledge-hits (reduce-kv
+                            (fn [result player-id after-player]
+                              (let [before-player (get targeted-players player-id)]
+                                (if (and (ledge/hanging? before-player)
+                                         (not (combat/antiknockback-active? before-player))
+                                         (or (> (:accumulated-percentage after-player 0)
+                                                (:accumulated-percentage before-player 0))
+                                             (not= (:knockback-vx after-player 0)
+                                                   (:knockback-vx before-player 0))
+                                             (not= (:knockback-vy after-player 0)
+                                                   (:knockback-vy before-player 0))))
+                                  (assoc result player-id (ledge/clear-ledge-state after-player))
+                                  result)))
+                            players players)
+         resolved-players (mark-resolved-melee-strikes after-ledge-hits melee-events)]
      (cond-> (assoc world :players resolved-players)
        (or (contains? world :projectiles)
            (contains? world :next-event-id)

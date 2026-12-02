@@ -236,3 +236,30 @@ The local sandbox steps the same rules on every local tick.
 
 Canvas draws two short neutral streaks behind a dashing body, and each panel row
 shows «Dash listo», «Dash activo» or «Dash en N s» with rounded-up seconds.
+
+## Main-platform ledge capture and hang
+
+`src/clojure_arena/ledge.cljc` models capture and hanging on the two upper
+corners of `:main`, `(170, 280)` and `(630, 280)` (no semisolid or underside
+grabs). Capture requires an active, unlocked body (`not :spawn-locked?`),
+nonascending motion (`vy >= 0`), `:ledge-grab-available? true`, no active dash,
+no Nova windup, no drop-through exception, and neutral or toward-platform
+horizontal input (holding away prevents capture).
+
+`ledge/sweep-capture` evaluates the collision-resolved outside trajectory
+`:segments` from `collide-platforms-with-segments` before ring-out checks,
+requiring center-to-corner distance `<= 32` px, `top <= y <= top + 32`, and
+`x <= left - radius` / `x >= right + radius`. The earliest eligible capture
+truncates remaining travel, anchors at `(154, 296)` (left) or `(646, 296)`
+(right), clears velocity and received motion, sets `:ledge-side`,
+`:ledge-hang-ticks-left 40`, and `:ledge-grab-available? false`, and suspends
+gravity.
+
+While hanging, melee and new abilities are rejected, W/S/held-away stay ignored
+until climb/release rules, existing timers and attribution history continue, and
+no immunity, healing, or air jump is granted. Hanging expires after `40` later
+ticks, releasing from the anchor with `vy = 0` and resuming gravity. An
+unblocked hit releases the hang and applies normal percentage/impulse, whereas a
+`Q`-blocked impulse retains the anchor. Only a supported top landing, respawn, or
+ring-out restores `:ledge-grab-available? true`; match finish clears active
+ledge state.

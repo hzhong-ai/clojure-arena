@@ -2,13 +2,14 @@
 
 ## Status and scope
 
-**80 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+**81 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
 Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
 (percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
 (swept grenade contacts and detonations), 79 (ring-out eliminations and
-self-falls attribution), 80 (match-scoped Nova charge) and 81 (Nova windup and
-radial blast) are complete; 73 (match-scoped timers) was skipped; checkpoints
-82–87 (ledge recovery and its monochrome presentation) are planned and pending.
+self-falls attribution), 80 (match-scoped Nova charge), 81 (Nova windup and
+radial blast) and 82 (main-platform ledge capture and hang) are complete; 73
+(match-scoped timers) was skipped; checkpoints 83–87 (ledge climb/release and
+monochrome presentation) are planned and pending.
 The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
@@ -1241,7 +1242,7 @@ recovery on `:main` without enabling stalling.
 
 ### 82 — Capture and hang on main-platform ledges
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Introduce pure `ledge.cljc` for `:main` upper corners `(170,
   280)` and `(630, 280)` only (no semisolid or underside grabs). Require active unlocked
   state, `vy >= 0`, no dash/Nova windup/drop exception, available grab allowance (one

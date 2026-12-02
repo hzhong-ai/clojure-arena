@@ -77,6 +77,8 @@ not resume retired identities.
 | `projectile/sweep-projectiles` | projectiles, active owner IDs, segments, platforms, bounds, dt → `{:projectiles :detonations}` | Pure; sweeps bounds exit, surfaces, piecewise opponent paths, and expiry into detonations |
 | `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; delegates to `sweep-projectiles` without platforms or opponents |
 | `projectile/remove-for-owner` | projectiles, owner ID → filtered projectiles | Pure; removes a departing player ID's projectiles without detonation |
+| `ledge/sweep-capture` | player, segments, platforms, horizontal → `{:player :segments :captured?}` | Pure; sweeps `:main` upper corners along collision-resolved segments and anchors eligible grabs |
+| `ledge/hanging?` / `ledge/clear-ledge-state` | player → boolean / player | Pure; inspects or clears `:ledge-side` and `:ledge-hang-ticks-left` |
 | `protocol/read-client-message` | text/binary frame → input or error/reply | Safe EDN decoding; exact one-value contract, no evaluation |
 | `protocol/merge-pending-input` | pending input, new input → merged input | Pure; latest direction, OR of one-shot actions |
 | `protocol/snapshot-message?` | candidate → truthy/falsey | Pure; exact schemas, finite values and valid identities |

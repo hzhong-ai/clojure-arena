@@ -318,3 +318,30 @@
         (client/render-match! windup-end)
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo" (.-textContent lifecycle))))))))
+
+(deftest ledge-hang-updates-only-state-text-in-retained-row
+  (let [dom (hud/make-dom)
+        counters (:counters dom)
+        initial (hud/sample-world)
+        hanging (assoc-in initial [:players :player-1 :ledge-side] :left)
+        hanging (assoc-in hanging [:players :player-1 :ledge-hang-ticks-left] 40)
+        hanging-mid (assoc-in hanging [:players :player-1 :ledge-hang-ticks-left] 20)]
+    (with-dom dom (fn []
+      (reset-client!)
+      (client/render-match! initial)
+      (let [row (hud/row-for dom "player-1")
+            lifecycle (:lifecycle (hud/row-fields row))]
+        (is (= "Activo" (.-textContent lifecycle)))
+        (hud/reset-counters! counters)
+        (client/render-match! hanging)
+        (is (identical? row (hud/row-for dom "player-1")))
+        (is (= 0 (:created @counters)))
+        (is (= 1 (:text-writes @counters)))
+        (is (= "Colgado" (.-textContent lifecycle)))
+        (hud/reset-counters! counters)
+        (client/render-match! hanging-mid)
+        (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
+            "hang countdown ticks do not rewrite the retained row")
+        (client/render-match! initial)
+        (is (= 1 (:text-writes @counters)))
+        (is (= "Activo" (.-textContent lifecycle))))))))

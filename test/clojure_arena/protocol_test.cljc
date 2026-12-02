@@ -281,6 +281,24 @@
                    [:world :players :player-1 :nova-windup-ticks-left] 5)
          (assoc-in (assoc snapshot :world finished-world)
                    [:world :players :player-1 :nova-windup-ticks-left] 5)
+         (update-in snapshot [:world :players player-id] dissoc :ledge-side)
+         (update-in snapshot [:world :players player-id] assoc :ledge-side :top)
+         (update-in snapshot [:world :players player-id] assoc :ledge-hang-ticks-left -1)
+         (update-in snapshot [:world :players player-id] assoc :ledge-hang-ticks-left 41)
+         (update-in snapshot [:world :players player-id] assoc :ledge-grab-available? nil)
+         (update-in snapshot [:world :players player-id]
+                    assoc :ledge-side :left :ledge-hang-ticks-left 0 :ledge-grab-available? false)
+         (update-in snapshot [:world :players player-id]
+                    assoc :ledge-side :left :ledge-hang-ticks-left 10 :ledge-grab-available? true)
+         (update-in snapshot [:world :players player-id]
+                    assoc :ledge-side nil :ledge-hang-ticks-left 10)
+         (update-in snapshot [:world :players player-id]
+                    assoc :ledge-side :left :ledge-hang-ticks-left 10 :ledge-grab-available? false
+                    :lifecycle :respawning :respawn-seconds-left 2)
+         (assoc-in (assoc snapshot :world finished-world)
+                   [:world :players :player-1]
+                   (assoc (get-in finished-world [:players :player-1])
+                          :ledge-side :left :ledge-hang-ticks-left 10 :ledge-grab-available? false))
          (update snapshot :world dissoc :projectiles)
          (update snapshot :world dissoc :next-event-id)
          (assoc-in snapshot [:world :projectiles] nil)
@@ -394,6 +412,10 @@
       (is (protocol/snapshot-message?
            (assoc-in snapshot [:world :players player-id :nova-windup-ticks-left] 10))
           "active Nova windup within 1..10 is valid in running")
+      (is (protocol/snapshot-message?
+           (update-in snapshot [:world :players player-id]
+                      assoc :ledge-side :left :ledge-hang-ticks-left 40 :ledge-grab-available? false))
+          "active ledge hang within 1..40 is valid in running")
       (is (protocol/snapshot-message? (assoc snapshot :world finished-world))
           "a finished world with empty projectiles is valid")
       (is (protocol/snapshot-message?

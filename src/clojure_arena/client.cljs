@@ -1,5 +1,6 @@
 (ns clojure-arena.client
   (:require [clojure-arena.game :as game]
+            [clojure-arena.ledge :as ledge]
             [clojure-arena.protocol :as protocol]
             [clojure-arena.transport :as transport]))
 
@@ -284,6 +285,35 @@
             (set! (.-strokeStyle context) previous-stroke)
             (set! (.-lineWidth context) previous-width)))))))
 
+(defn draw-ledge-cue
+  "Draws a neutral monochrome hang indicator on the main-platform corner and body edge."
+  [canvas platforms {:keys [x y radius ledge-side] :as player}]
+  (when (ledge/on-ledge? player)
+    (let [context (.getContext canvas "2d")
+          previous-stroke (.-strokeStyle context)
+          previous-width (.-lineWidth context)
+          side-sign (if (= ledge-side :left) 1 -1)
+          edge-x (+ x (* side-sign (or radius 16)))
+          corner (ledge/corner-position (ledge/main-platform platforms) ledge-side)]
+      (try
+        (set! (.-strokeStyle context) "#f2f2f2")
+        (set! (.-lineWidth context) 2)
+        (.beginPath context)
+        (if corner
+          (do
+            (.moveTo context edge-x y)
+            (.lineTo context (:x corner) (:y corner))
+            (.moveTo context (:x corner) (+ (:y corner) 8))
+            (.lineTo context (:x corner) (:y corner))
+            (.lineTo context (+ (:x corner) (* side-sign 8)) (:y corner)))
+          (do
+            (.moveTo context edge-x (- y 6))
+            (.lineTo context edge-x (+ y 6))))
+        (.stroke context)
+        (finally
+          (set! (.-strokeStyle context) previous-stroke)
+          (set! (.-lineWidth context) previous-width))))))
+
 (defn draw-world [canvas {:keys [platforms players projectiles match]}]
   (let [controlled-id (controlled-player-id)]
     (draw-background canvas)
@@ -293,6 +323,7 @@
       (draw-dash-cue canvas player)
       (draw-nova-windup-cue canvas player)
       (draw-player canvas player)
+      (draw-ledge-cue canvas platforms player)
       (draw-antiknockback-cue canvas player)
       (when (= player-id controlled-id)
         (draw-controlled-player-label canvas player)))
@@ -301,7 +332,9 @@
 
 (defn player-state-label [player]
   (case (:lifecycle player :active)
-    :active (str "Activo"
+    :active (str (if (ledge/hanging? player)
+                   "Colgado"
+                   "Activo")
                  (when (pos? (:nova-windup-ticks-left player 0))
                    " · Cargando Nova")
                  (when (game/protected-player? player)
