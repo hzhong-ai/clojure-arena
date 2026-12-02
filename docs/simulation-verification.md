@@ -138,3 +138,14 @@ DOM-count regressions check retained rows, unchanged writes, CSS color
 normalization, membership/container replacement and rounded clocks. These
 measure presentation effects in Node; native layout and screen-reader behavior
 remain manual checks.
+
+## Abilities and ledge checks
+
+- In offline practice or connected play, test `Shift` (dash + 2.5 s wait), `Q`
+  (5 s antiknockback + 10 s wait), `E` (30 % percentage cut + 12 s wait), `R`
+  (grenade arc/detonation + 13 s wait), and `F` (100-charge 0.25 s Nova windup
+  and 125 px blast), plus `:main` corner ledge capture (`40`-tick hang, `W`
+  two-stage climb, `S`/away release).
+- Automated `just check` tests verify exact tick boundaries, priority orders,
+  and DOM retention; native Canvas pixels, focus, and feel remain manual
+  playtest checks (see [Multiplayer verification](multiplayer-verification.md#trial-balance-manual-checklist)).

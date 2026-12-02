@@ -49,12 +49,14 @@ inactive player keeps its identity row without an arena body.
 
 The simulation and Canvas backing size stay 800 × 480. CSS scales the canvas proportionally to available width. Wrap
 long IDs and server addresses. Player rows and result standings wrap without
-horizontal page overflow. Show A/D, W, S, and primary-click controls visibly.
-No touch controls or new input mechanics are implied by small-screen support.
+horizontal page overflow. `#controls` visibly lists `A`/`D`, `W`/`S` (jump,
+semisolid drop, ledge climb/release), `Shift`, `Q`, `E`, `R`, `F`, and
+primary click. No touch controls or new input mechanics are implied by
+small-screen support.
 
 ### Retained HUD layout
 
-- Each `.player-row` retains 13 DOM nodes per player ID: `.player-swatch` (only colored element), ID, percentage, stocks, state (`Activo`, `Colgado`, `Escalando`, `Cargando Nova`, `Protegido N s`, `Reapareciendo en N s`, `Eliminado`, `Esperando jugadores`, `Esperando inicio`, or `Observador · próxima partida`), `Shift`/`Q`/`E`/`R` readiness/cooldowns, `Eliminaciones: N · Autocaídas: M`, and the monochrome `Nova` label + `.nova-bar` (`#101010` track, `#484848` border, `#f2f2f2` fill, `flex: 0 0 auto`).
+- Each `.player-row` retains 12 direct child spans (13 elements total including `.nova-bar-fill`) per player ID: `.player-swatch` (only colored element), ID, percentage, stocks, state (`Activo`, `Colgado`, `Escalando`, `Cargando Nova`, `Protegido N s`, `Reapareciendo en N s`, `Eliminado`, `Esperando próxima partida`, `Esperando jugadores`, `Esperando inicio`, or `Observador · próxima partida`), `Shift`/`Q`/`E`/`R` readiness/cooldowns, `Eliminaciones: N · Autocaídas: M`, and the monochrome `Nova` label + `.nova-bar` (`#101010` track, `#484848` border, `#f2f2f2` fill, `flex: 0 0 auto`).
 - `#match-standings` renders final standings with the same monochrome `.player-row` styling and per-contender `Eliminaciones: N · Autocaídas: M` attribution.
 - Movement-only updates and fractional timer ticks within the same displayed second or tenth perform zero DOM writes; waiting and eliminated rows stay mounted and unchanged across identical frames.
 - At phone widths (`320–480 px`), `.player-row` uses `min-width: 0; max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere` and expands to `width: 100%` under `@media (max-width: 480px)` to prevent horizontal overflow.

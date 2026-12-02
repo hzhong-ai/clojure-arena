@@ -93,3 +93,24 @@ or a second device. The release check establishes compiler compatibility only.
 The checklist is guidance, not evidence of a completed native-browser or
 remote-device run. JVM socket checks run on the service host; Node doubles and
 the release compiler cannot establish physical-device connectivity or layout.
+
+## Trial-balance manual checklist
+
+Automated `just check` regressions verify deterministic rules, invariants, and
+DOM retention, whereas live gameplay balance requires manual 2-player and
+4-player browser playtests on the shared server:
+
+- **Time to eliminate:** Measure stock-loss cadence in 2-player and 4-player
+  matches to verify 3-stock games neither stall nor end too abruptly under
+  accumulating percentage and recovery tools.
+- **Useful recovery distance:** Test off-stage recovery toward `:main` corners
+  with air jump, `Shift` dash, and `:main` ledge grab/climb (`W`/`S`), confirming
+  recovery is viable without enabling indefinite ledge stalling.
+- **`Q` uptime:** Verify `Q` (5 s active, 10 s cooldown) creates clear windows
+  for opponents to bait or punish between uses while still adding percentage.
+- **Successful `E` uses:** Verify `E` (30 % reduction, 12 s cooldown) rewards
+  timing at high percentage without making stock loss unreachable.
+- **Grenade hit rate:** Verify `R` (13 s cooldown, swept arc) rewards aim and
+  area control without dominating close melee exchanges.
+- **Nova frequency:** Verify `F` (100 charge, 0.25 s windup, zero damage-based
+  charge) triggers at earned match peaks rather than chaining back-to-back.
