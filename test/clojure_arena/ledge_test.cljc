@@ -1,9 +1,10 @@
 (ns clojure-arena.ledge-test
-  (:require [clojure-arena.game :as game]
+  (:require [clojure-arena.collision :as collision]
+            [clojure-arena.game :as game]
             [clojure-arena.ledge :as ledge]
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -109,7 +110,7 @@
       (is (nil? (get-in tick-40 [:players :hanger :ledge-side])))
       (is (zero? (get-in tick-40 [:players :hanger :ledge-hang-ticks-left])))
       (is (> (get-in tick-40 [:players :hanger :y]) 296))
-      (is (close-to? (* game/gravity dt) (get-in tick-40 [:players :hanger :vy])))
+      (is (close-to? (* collision/gravity dt) (get-in tick-40 [:players :hanger :vy])))
       (is (nil? (get-in regrab-attempt [:players :hanger :ledge-side]))
           "cannot re-grab without a supported top landing")
       (is (true? (get-in landed [:players :hanger :ledge-grab-available?]))
@@ -150,7 +151,7 @@
       (is (= :finished (get-in finished [:match :phase])))
       (is (nil? (get-in finished [:players :player-1 :ledge-side])))
       (is (zero? (get-in finished [:players :player-1 :ledge-hang-ticks-left])))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 10 :world finished})))))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 10 :world finished})))))
 
 (deftest two-stage-climb-completion-clearance-and-release-rules
   (testing "S has priority over W and held-away releases with vy=0"
@@ -166,9 +167,9 @@
                                     :away {:horizontal 1}} dt 1)]
       (is (nil? (get-in stepped [:players :s-over-w :ledge-side])))
       (is (zero? (get-in stepped [:players :s-over-w :ledge-climb-ticks-left])))
-      (is (close-to? (* game/gravity dt) (get-in stepped [:players :s-over-w :vy])))
+      (is (close-to? (* collision/gravity dt) (get-in stepped [:players :s-over-w :vy])))
       (is (nil? (get-in stepped [:players :away :ledge-side])))
-      (is (close-to? (* game/gravity dt) (get-in stepped [:players :away :vy])))))
+      (is (close-to? (* collision/gravity dt) (get-in stepped [:players :away :vy])))))
 
   (testing "W climbs in two stages (0.10s up, 0.10s across), finishes at (186,264)/(614,264), restores air jump and grab"
     (let [world {:blast-bounds (:blast-bounds game/initial-world)

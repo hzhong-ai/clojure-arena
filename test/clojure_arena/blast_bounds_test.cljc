@@ -1,7 +1,9 @@
 (ns clojure-arena.blast-bounds-test
-  (:require [clojure-arena.match-test-helpers :as match-helpers]
+  (:require [clojure-arena.collision :as collision]
+            [clojure-arena.match-test-helpers :as match-helpers]
             [clojure-arena.game :as game]
             [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -15,17 +17,17 @@
     (doseq [[x y] [[-81 160] [881 160] [400 -161] [400 561] [820 160]]]
       (is (false? (game/outside-arena? (assoc player :x x :y y) bounds))))
     (is (false? (game/outside-arena? player nil)))
-    (is (game/outside-arena? (game/move-player (assoc player :vx 10000) 0.1) bounds))
+    (is (game/outside-arena? (collision/move-player (assoc player :vx 10000) 0.1) bounds))
     (is (= player (game/make-player "#22d3ee" 400 160)))))
 
 (deftest snapshot-bounds-require-exact-finite-noninverted-data
   (let [snapshot {:type :snapshot :tick 0 :world (match-helpers/running-world game/initial-world)}
         bounds (:blast-bounds game/initial-world)]
-    (is (protocol/snapshot-message? snapshot))
+    (is (snapshot/snapshot-message? snapshot))
     (is (= snapshot (protocol/decode (pr-str snapshot))))
     (doseq [invalid [nil {} (dissoc bounds :left) (assoc bounds :extra 1)
                      (assoc bounds :left 880) (assoc bounds :top 600)
                      (assoc bounds :right ##Inf) (assoc bounds :top ##NaN)
                      (assoc bounds :bottom "560")]]
-      (is (not (protocol/snapshot-message? (assoc-in snapshot [:world :blast-bounds] invalid)))))
-    (is (not (protocol/snapshot-message? (update snapshot :world dissoc :blast-bounds))))))
+      (is (not (snapshot/snapshot-message? (assoc-in snapshot [:world :blast-bounds] invalid)))))
+    (is (not (snapshot/snapshot-message? (update snapshot :world dissoc :blast-bounds))))))

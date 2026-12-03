@@ -3,9 +3,12 @@
             [cljs.test :refer-macros [deftest is testing use-fixtures]]
             [clojure-arena.client :as client]
             [clojure-arena.game :as game]
+            [clojure-arena.hud :as client-hud]
             [clojure-arena.hud-test-support :as hud]
+            [clojure-arena.input :as input]
             [clojure-arena.match :as match]
             [clojure-arena.protocol :as protocol]
+            [clojure-arena.render :as render]
             [clojure-arena.transport :as transport]))
 
 (def ^:private initial-raf-state
@@ -203,8 +206,8 @@
 
 (defn- playable-world []
   (-> (match-helpers/running-world game/initial-world)
-      (update :players select-keys [client/local-player-id])
-      (assoc-in [:players client/local-player-id :spawn-locked?] false)))
+      (update :players select-keys [transport/local-player-id])
+      (assoc-in [:players transport/local-player-id :spawn-locked?] false)))
 
 (defn- grounded-world []
   (assoc-in (playable-world) [:players :player-1 :y] 264))
@@ -240,10 +243,10 @@
         old-cancel-frame (save-global "cancelAnimationFrame")
         old-world @client/world
         old-frame-id @client/frame-id
-        old-pressed-keys @client/pressed-keys
-        old-pending-jump @client/pending-jump
-        old-pending-drop @client/pending-drop
-        old-pending-attack @client/pending-attack
+        old-pressed-keys @input/pressed-keys
+        old-pending-jump @input/pending-jump
+        old-pending-drop @input/pending-drop
+        old-pending-attack @input/pending-attack
         old-input-canvas @client/input-canvas
         old-transport-state @transport/connection-state
         old-arena-canvas @arena-canvas
@@ -267,10 +270,10 @@
     (reset! raf-state initial-raf-state)
     (reset! client/world (match-helpers/running-world game/initial-world))
     (reset! client/frame-id nil)
-    (reset! client/pressed-keys #{})
-    (reset! client/pending-jump false)
-    (reset! client/pending-drop false)
-    (reset! client/pending-attack false)
+    (reset! input/pressed-keys #{})
+    (reset! input/pending-jump false)
+    (reset! input/pending-drop false)
+    (reset! input/pending-attack false)
     (reset! client/input-canvas nil)
     (reset! listener-state {})
     (set! (.-document js/globalThis) document)
@@ -283,10 +286,10 @@
         (client/stop!)
         (reset! client/world old-world)
         (reset! client/frame-id old-frame-id)
-        (reset! client/pressed-keys old-pressed-keys)
-        (reset! client/pending-jump old-pending-jump)
-        (reset! client/pending-drop old-pending-drop)
-        (reset! client/pending-attack old-pending-attack)
+        (reset! input/pressed-keys old-pressed-keys)
+        (reset! input/pending-jump old-pending-jump)
+        (reset! input/pending-drop old-pending-drop)
+        (reset! input/pending-attack old-pending-attack)
         (reset! client/input-canvas old-input-canvas)
         (reset! transport/connection-state old-transport-state)
         (reset! arena-canvas old-arena-canvas)
@@ -357,7 +360,7 @@
            (sent-inputs socket))
         "A/D states are independent, and a quick W/S tap sends its fresh press")
     (is (= protocol/neutral-input
-           (client/read-inputs))
+           (input/read-inputs))
         "accepted input intents go to the server without entering the local simulation")
     (is (= 1 (count (:pending @raf-state)))
         "input delivery does not depend on running the queued animation frame")))
@@ -400,7 +403,7 @@
            (sent-inputs socket))
         "fresh W/S presses send one pulse each, while later movement updates carry no pulse")
     (is (= protocol/neutral-input
-           (client/read-inputs))
+           (input/read-inputs))
         "network event snapshots do not queue actions for local simulation")))
 
 (deftest only-primary-pointerdown-on-the-canvas-sends-an-attack
@@ -417,7 +420,7 @@
     (is (= [(assoc protocol/neutral-input :attack? true)]
            (sent-inputs socket))
         "a primary pointerdown on the arena canvas sends immediately")
-    (is (= protocol/neutral-input (client/read-inputs))
+    (is (= protocol/neutral-input (input/read-inputs))
         "accepted attacks are not queued for local simulation")))
 
 (deftest blur-immediately-sends-neutral-and-clears-local-input
@@ -429,7 +432,7 @@
     (dispatch-pointer-down! @arena-canvas 0)
 
     (is (= (assoc protocol/neutral-input :horizontal 1)
-           (client/read-inputs)))
+           (input/read-inputs)))
     (is (= [(assoc protocol/neutral-input :horizontal 1)
             (assoc protocol/neutral-input :horizontal 1 :jump? true)
             (assoc protocol/neutral-input :horizontal 1 :drop? true)
@@ -439,8 +442,8 @@
     (dispatch-blur!)
     (is (= protocol/neutral-input (last (sent-inputs socket)))
         "blur sends a release without waiting for the suspended RAF callback")
-    (is (= protocol/neutral-input (client/read-inputs)))
-    (is (empty? @client/pressed-keys))
+    (is (= protocol/neutral-input (input/read-inputs)))
+    (is (empty? @input/pressed-keys))
     (is (= 1 (count (:pending @raf-state)))
         "the test leaves the animation frame queued while checking blur delivery")))
 
@@ -449,7 +452,7 @@
     (open-client-socket! socket)
     (dispatch-key! "keydown" "KeyW")
     (dispatch-blur!)
-    (is (= protocol/neutral-input (client/read-inputs)))
+    (is (= protocol/neutral-input (input/read-inputs)))
     (is (empty? (sent-inputs socket))
         "the connecting session does not send player input before identity")
     ((.-onmessage socket)
@@ -465,7 +468,7 @@
     (dispatch-key! "keydown" "KeyW")
     (dispatch-pointer-down! @arena-canvas 0)
     (is (= (assoc protocol/neutral-input :jump? true :attack? true)
-           (client/read-inputs)))
+           (input/read-inputs)))
     (is (empty? (sent-inputs socket))
         "the connecting session keeps its local fallback and waits for admission")
 
@@ -476,14 +479,14 @@
            (sent-inputs socket))
         "admission sends the buffered network intent")
     (is (= protocol/neutral-input
-           (client/read-inputs))
+           (input/read-inputs))
         "admission clears the local copy before any animation frame runs")
 
     (set! (.-readyState socket) 3)
     ((.-onclose socket) #js {})
     (with-redefs [game/step (fn [world inputs-by-player _dt]
                              (swap! inputs-seen conj
-                                    (get inputs-by-player client/local-player-id))
+                                    (get inputs-by-player transport/local-player-id))
                              world)]
       (is (= 0 (client/advance-world! client/tick-ms)))
       (is (= [protocol/neutral-input] @inputs-seen)
@@ -502,23 +505,23 @@
             (assoc protocol/neutral-input :attack? true)]
            (sent-inputs socket))
         "accepted key and pointer input reaches the server immediately")
-    (is (= protocol/neutral-input (client/read-inputs)))
+    (is (= protocol/neutral-input (input/read-inputs)))
 
     ;; Model any action queued before the mode boundary and verify direct advances discard it.
-    (reset! client/pending-jump true)
-    (reset! client/pending-drop true)
-    (reset! client/pending-attack true)
+    (reset! input/pending-jump true)
+    (reset! input/pending-drop true)
+    (reset! input/pending-attack true)
     (with-redefs [game/step (fn [world inputs-by-player _dt]
                              (swap! steps conj
-                                    (get inputs-by-player client/local-player-id))
+                                    (get inputs-by-player transport/local-player-id))
                              (update world :steps inc))
-                  client/draw-world (fn [_canvas world]
+                  render/draw-world (fn [_canvas world]
                                       (swap! rendered conj world))
-                  client/render-players!
+                  client-hud/render-players!
                   (fn [world] (swap! rendered-players conj (:players world)))]
       (is (= 0 (client/advance-world! 100)))
       (is (= [false false false]
-             [@client/pending-jump @client/pending-drop @client/pending-attack]))
+             [@input/pending-jump @input/pending-drop @input/pending-attack]))
       (is (= [] @steps)
           "direct accepted advances never call game/step")
       (deliver-frame! 0)
@@ -568,9 +571,9 @@
     (with-redefs [game/step (fn [world _inputs-by-player _dt]
                              (swap! stepped-worlds conj world)
                              (update world :local-steps (fnil inc 0)))
-                  client/draw-world (fn [_canvas world]
+                  render/draw-world (fn [_canvas world]
                                       (swap! rendered-worlds conj world))
-                  client/render-players!
+                  client-hud/render-players!
                   (fn [world]
                     (swap! rendered-player-snapshots conj (:players world)))]
       (receive-snapshot! socket 5 first-network-world)
@@ -638,7 +641,7 @@
         (is (= 1 (aget socket "closeCount")))
         (is (= :connecting (:status connecting-state)))
         (is (every? nil? (map connecting-state [:identity :admission :snapshot])))
-        (is (= protocol/neutral-input (client/read-inputs)))
+        (is (= protocol/neutral-input (input/read-inputs)))
         (is (= offline-world @client/world)
             "reinitialization keeps the offline fixture separate from the old network world")
 
@@ -680,10 +683,10 @@
     (with-redefs [game/step (fn [world inputs-by-player _dt]
                              (swap! stepped-worlds conj
                                     {:world world
-                                     :input (get inputs-by-player client/local-player-id)})
+                                     :input (get inputs-by-player transport/local-player-id)})
                              (update world :local-steps (fnil inc 0)))
-                  client/draw-world (fn [_canvas _world])
-                  client/render-players! (fn [_players])]
+                  render/draw-world (fn [_canvas _world])
+                  client-hud/render-players! (fn [_players])]
       (deliver-frame! 0)
       (deliver-frame! 100)
       (is (empty? @stepped-worlds)
@@ -785,10 +788,10 @@
 
     (with-redefs [game/step (fn [world inputs-by-player _dt]
                              (swap! stepped-inputs conj
-                                    (get inputs-by-player client/local-player-id))
+                                    (get inputs-by-player transport/local-player-id))
                              (update world :local-steps (fnil inc 0)))
-                  client/draw-world (fn [_canvas _world])
-                  client/render-players! (fn [_players])]
+                  render/draw-world (fn [_canvas _world])
+                  client-hud/render-players! (fn [_players])]
       (deliver-frame! 0)
       ((.-onmessage socket) #js {:data "{:type :room-full}"})
       (is (= 2 (.-readyState socket)))
@@ -823,7 +826,7 @@
     (is (transport/connected?))
     (is (= (match-helpers/running-world network-world) @client/world))
     (with-redefs [game/step (fn [& _] (throw (js/Error. "Connected client must not simulate")))
-                  client/render-players! (fn [world] (swap! panels conj world))]
+                  client-hud/render-players! (fn [world] (swap! panels conj world))]
       (deliver-frame! 0)
       (is (= [(match-helpers/running-world network-world)] @panels)))
     (is (= 0 (get-in @client/world [:players :player-2 :stocks])))))
@@ -838,8 +841,8 @@
         drawn (atom []) panels (atom []) steps (atom 0)]
     (admit-client-socket! socket)
     (with-redefs [game/step (fn [world _ _] (swap! steps inc) world)
-                  client/draw-world (fn [_ world] (swap! drawn conj world))
-                  client/render-players! (fn [world] (swap! panels conj world))]
+                  render/draw-world (fn [_ world] (swap! drawn conj world))
+                  client-hud/render-players! (fn [world] (swap! panels conj world))]
       (doseq [[tick world] [[1 waiting] [2 countdown] [3 finished]]]
         ((.-onmessage socket) #js {:data (pr-str {:type :snapshot :tick tick :world world})})
         (is (= world @client/world))
@@ -869,7 +872,7 @@
              (last (sent-inputs socket))))
       (dispatch-key! "keyup" code))
     (is (every? protocol/player-input? (sent-inputs socket)))
-    (is (= (assoc protocol/neutral-input :horizontal 1) (client/read-inputs))
+    (is (= (assoc protocol/neutral-input :horizontal 1) (input/read-inputs))
         "accepted intentions never enter the local simulation")))
 
 (deftest ability-intentions-coalesce-before-admission-and-survive-blur
@@ -884,7 +887,7 @@
     (is (= [(assoc protocol/neutral-input :grenade? true :dash? true)]
            (sent-inputs socket))
         "admission flushes one exact input with every captured intention")
-    (is (= protocol/neutral-input (client/read-inputs))
+    (is (= protocol/neutral-input (input/read-inputs))
         "admission clears local requests captured before the session was accepted")))
 
 (deftest ledge-w-s-and-ability-keydowns-are-nonrepeating-and-clear-on-blur
@@ -906,7 +909,7 @@
         (is (= count-before (count (sent-inputs socket))))))
     (dispatch-blur!)
     (is (= protocol/neutral-input (last (sent-inputs socket))))
-    (is (= protocol/neutral-input (client/read-inputs)))))
+    (is (= protocol/neutral-input (input/read-inputs)))))
 
 (deftest authoritative-snapshots-render-identically-and-keep-hud-zero-write-retention
   (let [base-world (-> (match-helpers/running-world game/initial-world)
@@ -949,12 +952,12 @@
                             (let [{:keys [socket]} (start-networked-session! game/initial-world)]
                               (admit-as! socket player-id (if (= player-id :player-1) :cyan :crimson))
                               (receive-snapshot! socket 10 base-world)
-                              (client/render-match! @client/world)
+                              (client-hud/render-match! @client/world)
                               (let [p1-text (mapv #(.-textContent %) (vals (hud/row-fields (hud/row-for dom "player-1"))))
                                     p2-text (mapv #(.-textContent %) (vals (hud/row-fields (hud/row-for dom "player-2"))))]
                                 (receive-snapshot! socket 11 fractional-world)
                                 (hud/reset-counters! (:counters dom))
-                                (client/render-match! @client/world)
+                                (client-hud/render-match! @client/world)
                                 (is (= (zipmap hud/counter-keys (repeat 0)) @(:counters dom))
                                     "movement and fractional ticks produce zero DOM writes")
                                 [p1-text p2-text]))

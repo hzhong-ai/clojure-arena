@@ -4,6 +4,7 @@
             [clojure-arena.protocol :as protocol]
             [clojure-arena.room :as room]
             [clojure-arena.server :as server]
+            [clojure-arena.snapshot :as snapshot]
             [clojure-arena.ticker :as ticker]
             [org.httpkit.server :as http])
   (:import [java.net URI]
@@ -94,7 +95,7 @@
             [kind value :as event] (.poll ^LinkedBlockingQueue events remaining
                                           TimeUnit/NANOSECONDS)]
         (if (and (= :text kind)
-                 (protocol/snapshot-message? (protocol/decode value)))
+                 (snapshot/snapshot-message? (protocol/decode value)))
           (recur)
           event)))))
 

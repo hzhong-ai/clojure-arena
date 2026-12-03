@@ -1,7 +1,9 @@
 (ns clojure-arena.hud-retention-test
   (:require [cljs.test :refer-macros [deftest is testing]]
             [clojure-arena.client :as client]
+            [clojure-arena.hud :as client-hud]
             [clojure-arena.hud-test-support :as hud]
+            [clojure-arena.render :as render]
             [clojure-arena.transport :as transport]))
 
 (defn window-double []
@@ -40,7 +42,7 @@
       (reset-client!)
       (reset! client/world original)
       (hud/reset-counters! counters)
-      (client/render-match! original)
+      (client-hud/render-match! original)
       (let [player-1-row (hud/row-for dom "player-1")
             player-2-row (hud/row-for dom "player-2")
             standing-rows (hud/children (get @(:nodes dom) "match-standings"))
@@ -50,11 +52,11 @@
                (.-backgroundColor (.-style (:swatch (hud/row-fields player-1-row)))))
             "the DOM double normalizes a hex color like browser CSS does")
         (hud/reset-counters! counters)
-        (client/render-match! original)
+        (client-hud/render-match! original)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "identical data causes no element creation, value write, or child-list operation")
         (hud/reset-counters! counters)
-        (client/render-match! moved)
+        (client-hud/render-match! moved)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "world-position changes do not affect player rows or standings")
         (is (identical? player-1-row (hud/row-for dom "player-1")))
@@ -63,7 +65,7 @@
                         (first (hud/children (get @(:nodes dom) "match-standings")))))
         (is (= "Partida 8 en curso · 01:00" result-status))
         (hud/reset-counters! counters)
-        (client/render-match! (assoc-in moved [:match :time-seconds-left] 59.1))
+        (client-hud/render-match! (assoc-in moved [:match :time-seconds-left] 59.1))
         (is (= 0 (:text-writes @counters))
             "clock samples which round to the same displayed second do not rewrite text")
         (is (= 0 (:created @counters)))
@@ -82,10 +84,10 @@
     (with-dom dom (fn []
       (reset-client!)
       (hud/reset-counters! counters)
-      (client/render-match! original)
+      (client-hud/render-match! original)
       (let [row (hud/row-for dom "player-1")]
         (hud/reset-counters! counters)
-        (client/render-match! updated)
+        (client-hud/render-match! updated)
         (is (identical? row (hud/row-for dom "player-1")))
         (is (= 0 (:created @counters)))
         (is (= 2 (:text-writes @counters))
@@ -98,7 +100,7 @@
           (is (= "29 %" (.-textContent percentage)))
           (is (= "1 oportunidad" (.-textContent stocks))))
         (hud/reset-counters! counters)
-        (client/render-match! updated)
+        (client-hud/render-match! updated)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "CSS-normalized color reads do not cause recurring writes"))))))
 
@@ -113,13 +115,13 @@
     (with-dom dom (fn []
       (reset-client!)
       (hud/reset-counters! counters)
-      (client/render-match! first-world)
+      (client-hud/render-match! first-world)
       (let [surviving-row (hud/row-for dom "player-1")
             removed-row (hud/row-for dom "player-2")
             standings-container (get @(:nodes dom) "match-standings")
             standing-row (first (hud/children standings-container))]
         (hud/reset-counters! counters)
-        (client/render-match! changed-membership)
+        (client-hud/render-match! changed-membership)
         (is (identical? surviving-row (hud/row-for dom "player-1"))
             "a surviving exact player ID keeps its existing row node")
         (is (nil? (hud/row-for dom "player-2")))
@@ -139,7 +141,7 @@
           (is (not (identical? old-player-container new-player-container)))
           (is (not (identical? old-standing-container new-standing-container)))
           (hud/reset-counters! counters)
-          (client/render-match! changed-membership)
+          (client-hud/render-match! changed-membership)
           (is (= ["player-1" "player-3"] (mapv hud/row-id (hud/player-rows dom))))
           (is (not (identical? surviving-row (hud/row-for dom "player-1")))
               "a replacement DOM container receives fresh rows")
@@ -157,11 +159,11 @@
     (with-dom dom (fn []
       (reset-client!)
       (hud/reset-counters! counters)
-      (client/render-match! initial)
+      (client-hud/render-match! initial)
       (let [player-row (hud/row-for dom "player-1")
             standing-row (first (hud/children (get @(:nodes dom) "match-standings")))]
         (hud/reset-counters! counters)
-        (client/render-match! changed-result)
+        (client-hud/render-match! changed-result)
         (is (not (identical? standing-row
                              (first (hud/children (get @(:nodes dom) "match-standings")))))
             "a changed result replaces the standings content")
@@ -171,7 +173,7 @@
         (let [standing-before-stop (first (hud/children (get @(:nodes dom) "match-standings")))]
           (reset-client!)
           (hud/reset-counters! counters)
-          (client/render-match! changed-result)
+          (client-hud/render-match! changed-result)
           (is (not (identical? player-row (hud/row-for dom "player-1")))
               "stop clears the row cache")
           (is (not (identical? standing-before-stop
@@ -190,8 +192,8 @@
       (reset-client!)
       (reset! client/world snapshot)
       (with-redefs [client/advance-world! (fn [_elapsed] 0)
-                  client/draw-world (fn [_canvas world] (swap! draws conj world))
-                  client/render-match! (fn [_world] nil)
+                  render/draw-world (fn [_canvas world] (swap! draws conj world))
+                  client-hud/render-match! (fn [_world] nil)
                   js/requestAnimationFrame (fn [callback]
                                              (swap! scheduled conj callback)
                                              (count @scheduled))]
@@ -210,13 +212,13 @@
         cooling (assoc-in (hud/sample-world) [:players :player-1 :dash-cooldown-left] 2.4)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! cooling)
+      (client-hud/render-match! cooling)
       (is (= "Dash en 3 s"
              (.-textContent (:dash (hud/row-fields (hud/row-for dom "player-1"))))))
       (hud/reset-counters! counters)
-      (client/render-match! (assoc-in cooling [:players :player-1 :dash-cooldown-left] 2.1))
+      (client-hud/render-match! (assoc-in cooling [:players :player-1 :dash-cooldown-left] 2.1))
       (is (= 0 (:text-writes @counters)) "a fractional tick within the same second writes nothing")
-      (client/render-match! (assoc-in cooling [:players :player-1 :dash-cooldown-left] 1.9))
+      (client-hud/render-match! (assoc-in cooling [:players :player-1 :dash-cooldown-left] 1.9))
       (is (= 1 (:text-writes @counters)) "only the Dash field changes when the second changes")))))
 
 
@@ -226,10 +228,10 @@
         healed (assoc-in (hud/sample-world) [:players :player-1 :accumulated-percentage] (* 80 0.7))]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! healed)
+      (client-hud/render-match! healed)
       (is (= "56 %" (.-textContent (:percentage (hud/row-fields (hud/row-for dom "player-1"))))))
       (hud/reset-counters! counters)
-      (client/render-match! (assoc-in healed [:players :player-1 :accumulated-percentage] 56.04))
+      (client-hud/render-match! (assoc-in healed [:players :player-1 :accumulated-percentage] 56.04))
       (is (= 0 (:text-writes @counters)) "a value that displays identically writes nothing")))))
 
 (deftest grenade-cooldown-rewrites-its-field-only-when-the-displayed-second-changes
@@ -238,13 +240,13 @@
         cooling (assoc-in (hud/sample-world) [:players :player-1 :grenade-cooldown-left] 12.8)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! cooling)
+      (client-hud/render-match! cooling)
       (is (= "R en 13 s"
              (.-textContent (:grenade (hud/row-fields (hud/row-for dom "player-1"))))))
       (hud/reset-counters! counters)
-      (client/render-match! (assoc-in cooling [:players :player-1 :grenade-cooldown-left] 12.1))
+      (client-hud/render-match! (assoc-in cooling [:players :player-1 :grenade-cooldown-left] 12.1))
       (is (= 0 (:text-writes @counters)) "a fractional tick within the same second writes nothing")
-      (client/render-match! (assoc-in cooling [:players :player-1 :grenade-cooldown-left] 11.9))
+      (client-hud/render-match! (assoc-in cooling [:players :player-1 :grenade-cooldown-left] 11.9))
       (is (= 1 (:text-writes @counters)) "only the grenade field changes when the second changes")
       (is (= "R en 12 s"
              (.-textContent (:grenade (hud/row-fields (hud/row-for dom "player-1"))))))))))
@@ -257,11 +259,11 @@
                           {:eliminations 2 :self-falls 1})]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! initial)
+      (client-hud/render-match! initial)
       (is (= "Eliminaciones: 0 · Autocaídas: 0"
              (.-textContent (:attribution (hud/row-fields (hud/row-for dom "player-1"))))))
       (hud/reset-counters! counters)
-      (client/render-match! updated)
+      (client-hud/render-match! updated)
       (is (= 1 (:text-writes @counters)) "only the attribution field changes")
       (is (= "Eliminaciones: 2 · Autocaídas: 1"
              (.-textContent (:attribution (hud/row-fields (hud/row-for dom "player-1"))))))))))
@@ -273,15 +275,15 @@
         charged (assoc-in initial [:players :player-1 :nova-charge] 17.5)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! initial)
+      (client-hud/render-match! initial)
       (let [fields (hud/row-fields (hud/row-for dom "player-1"))
             fill (aget (.-children (:nova-bar fields)) 0)]
         (is (= "Nova 0/100" (.-textContent (:nova fields))))
         (is (= "0%" (.-width (.-style fill))))
         (hud/reset-counters! counters)
-        (client/render-match! initial)
+        (client-hud/render-match! initial)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters))
-        (client/render-match! charged)
+        (client-hud/render-match! charged)
         (is (= 1 (:text-writes @counters)))
         (is (= 1 (:style-writes @counters)))
         (is (= 1 (:attribute-writes @counters)))
@@ -289,7 +291,7 @@
         (is (= "17.5" (.getAttribute (:nova-bar fields) "aria-valuenow")))
         (is (= "17.5%" (.-width (.-style fill))))
         (hud/reset-counters! counters)
-        (client/render-match! charged)
+        (client-hud/render-match! charged)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)))))))
 
 (deftest nova-windup-updates-only-state-text-in-retained-row
@@ -301,21 +303,21 @@
         windup-end (assoc-in initial [:players :player-1 :nova-windup-ticks-left] 0)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! initial)
+      (client-hud/render-match! initial)
       (let [row (hud/row-for dom "player-1")
             lifecycle (:lifecycle (hud/row-fields row))]
         (is (= "Activo" (.-textContent lifecycle)))
         (hud/reset-counters! counters)
-        (client/render-match! windup-start)
+        (client-hud/render-match! windup-start)
         (is (identical? row (hud/row-for dom "player-1")))
         (is (= 0 (:created @counters)))
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo · Cargando Nova" (.-textContent lifecycle)))
         (hud/reset-counters! counters)
-        (client/render-match! windup-mid)
+        (client-hud/render-match! windup-mid)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "countdown ticks during windup do not rewrite the retained row")
-        (client/render-match! windup-end)
+        (client-hud/render-match! windup-end)
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo" (.-textContent lifecycle))))))))
 
@@ -328,21 +330,21 @@
         hanging-mid (assoc-in hanging [:players :player-1 :ledge-hang-ticks-left] 20)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! initial)
+      (client-hud/render-match! initial)
       (let [row (hud/row-for dom "player-1")
             lifecycle (:lifecycle (hud/row-fields row))]
         (is (= "Activo" (.-textContent lifecycle)))
         (hud/reset-counters! counters)
-        (client/render-match! hanging)
+        (client-hud/render-match! hanging)
         (is (identical? row (hud/row-for dom "player-1")))
         (is (= 0 (:created @counters)))
         (is (= 1 (:text-writes @counters)))
         (is (= "Colgado" (.-textContent lifecycle)))
         (hud/reset-counters! counters)
-        (client/render-match! hanging-mid)
+        (client-hud/render-match! hanging-mid)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "hang countdown ticks do not rewrite the retained row")
-        (client/render-match! initial)
+        (client-hud/render-match! initial)
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo" (.-textContent lifecycle))))))))
 
@@ -359,21 +361,21 @@
         climbing-mid (assoc-in climbing-start [:players :player-1 :ledge-climb-ticks-left] 4)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! hanging)
+      (client-hud/render-match! hanging)
       (let [row (hud/row-for dom "player-1")
             lifecycle (:lifecycle (hud/row-fields row))]
         (is (= "Colgado" (.-textContent lifecycle)))
         (hud/reset-counters! counters)
-        (client/render-match! climbing-start)
+        (client-hud/render-match! climbing-start)
         (is (identical? row (hud/row-for dom "player-1")))
         (is (= 0 (:created @counters)))
         (is (= 1 (:text-writes @counters)))
         (is (= "Escalando" (.-textContent lifecycle)))
         (hud/reset-counters! counters)
-        (client/render-match! climbing-mid)
+        (client-hud/render-match! climbing-mid)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "climb countdown ticks do not rewrite the retained row")
-        (client/render-match! initial)
+        (client-hud/render-match! initial)
         (is (= 1 (:text-writes @counters)))
         (is (= "Activo" (.-textContent lifecycle))))))))
 
@@ -409,7 +411,7 @@
         waiting (assoc-in base [:match :phase] :waiting)]
     (with-dom dom (fn []
       (reset-client!)
-      (client/render-match! base)
+      (client-hud/render-match! base)
       (let [row (hud/row-for dom "player-1")
             fields (hud/row-fields row)
             standing-row (first (hud/children (get @(:nodes dom) "match-standings")))]
@@ -422,17 +424,17 @@
         (is (= "Eliminaciones: 0 · Autocaídas: 0"
                (.-textContent (aget (.-children standing-row) 4))))
         (hud/reset-counters! counters)
-        (client/render-match! movement-and-fractional)
+        (client-hud/render-match! movement-and-fractional)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)
             "movement and fractional ticks write nothing across all consolidated HUD fields")
         (is (identical? row (hud/row-for dom "player-1")))
-        (client/render-match! eliminated)
+        (client-hud/render-match! eliminated)
         (is (= "Eliminado" (.-textContent (:lifecycle fields))))
         (hud/reset-counters! counters)
-        (client/render-match! eliminated)
+        (client-hud/render-match! eliminated)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters))
-        (client/render-match! waiting)
+        (client-hud/render-match! waiting)
         (is (= "Esperando jugadores" (.-textContent (:lifecycle fields))))
         (hud/reset-counters! counters)
-        (client/render-match! waiting)
+        (client-hud/render-match! waiting)
         (is (= (zipmap hud/counter-keys (repeat 0)) @counters)))))))

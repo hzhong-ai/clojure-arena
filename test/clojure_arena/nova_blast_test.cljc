@@ -3,7 +3,7 @@
             [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -198,7 +198,7 @@
       (is (= :finished (get-in finished-by-forfeit [:match :phase])))
       (is (zero? (get-in finished-by-forfeit [:players :player-1 :nova-windup-ticks-left])))
       (is (zero? (get-in finished-by-forfeit [:players :player-1 :nova-charge])))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 10 :world finished-by-forfeit}))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 10 :world finished-by-forfeit}))
       (is (close-to? 65 (get-in detonated [:players :player-2 :accumulated-percentage])))
       (is (= :player-1 (get-in detonated [:players :player-2 :last-hit-by])))
       (is (close-to? 15 (get-in ko-credit [:players :player-1 :nova-charge]))

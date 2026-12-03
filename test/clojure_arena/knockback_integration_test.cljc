@@ -1,5 +1,6 @@
 (ns clojure-arena.knockback-integration-test
-  (:require [clojure-arena.game :as game]
+  (:require [clojure-arena.collision :as collision]
+            [clojure-arena.game :as game]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -225,9 +226,9 @@
                         :target (test-player 115 145 {:accumulated-percentage 100
                                                      :air-jumps-left 0})} [block])
         hit (game/step initial {:attacker {:attack? true}} 0)
-        resolve-contact game/resolve-contact
+        resolve-contact collision/resolve-contact
         contacts (atom [])]
-    (with-redefs [game/resolve-contact
+    (with-redefs [collision/resolve-contact
                   (fn [before contact]
                     (let [after (resolve-contact before contact)]
                       (swap! contacts conj [before contact after])

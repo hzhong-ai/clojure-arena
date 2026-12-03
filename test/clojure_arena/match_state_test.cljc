@@ -2,6 +2,7 @@
   (:require [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -19,7 +20,7 @@
     (is (not (game/active-player? (get-in world [:players :player-1]))))
     (is (= {} (get-in world [:match :contenders])))
     (is (nil? (get-in world [:match :result])))
-    (is (protocol/snapshot-message? message))
+    (is (snapshot/snapshot-message? message))
     (is (= message (protocol/decode (pr-str message))))))
 
 (deftest snapshot-requires-exact-public-match-data
@@ -31,4 +32,4 @@
                      (assoc-in message [:world :match :intermission-seconds-left] nil)
                      (assoc-in message [:world :match :contenders] [])
                      (assoc-in message [:world :players :player-1 :stocks] 3)]]
-      (is (not (protocol/snapshot-message? invalid))))))
+      (is (not (snapshot/snapshot-message? invalid))))))

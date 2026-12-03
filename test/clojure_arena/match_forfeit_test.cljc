@@ -2,7 +2,7 @@
   (:require [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -19,7 +19,7 @@
              (get-in left [:match :contenders :player-1])))
       (is (= left (match/remove-player left :player-1)))
       (is (not (match/contender? left :player-1)))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 121 :world left})))))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 121 :world left})))))
 
 (deftest observer-leave-and-color-reuse-do-not-alter-the-retired-contender
   (let [running (match/step (countdown/entrants) {} 3)
@@ -31,4 +31,4 @@
     (is (true? (get-in left [:match :contenders :player-1 :forfeited?])))
     (is (not (contains? (get-in left [:match :contenders]) :player-4)))
     (is (= :waiting (get-in left [:players :player-4 :lifecycle])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 122 :world left}))))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 122 :world left}))))

@@ -1,5 +1,6 @@
 (ns clojure-arena.grenade-detonation-test
-  (:require [clojure-arena.combat :as combat]
+  (:require [clojure-arena.collision :as collision]
+            [clojure-arena.combat :as combat]
             [clojure-arena.game :as game]
             [clojure-arena.projectile :as projectile]
             #?(:clj [clojure.test :refer [deftest is testing]]
@@ -37,7 +38,7 @@
   (testing "dash stopped by wall appends a stationary tail and leaks no segments to world"
     (let [wall {:id :wall :type :solid :x 216 :y 0 :width 16 :height 100}
           runner (body 195 84 :facing :right :dash-ticks-left 8)
-          {:keys [player segments]} (game/collide-platforms-with-segments
+          {:keys [player segments]} (collision/collide-platforms-with-segments
                                       (assoc runner :vx 400 :vy 0) [floor wall] dt 1)
           stepped (game/step (scene {:runner (body 195 84 :facing :right)}
                                     :platforms [floor wall])
@@ -54,7 +55,7 @@
   (testing "edge departure splits horizontal support from vertical gravity fall"
     (let [short-floor {:id :short :type :solid :x 0 :y 100 :width 100 :height 16}
           walker (body 99 84 :vx 200 :vy 0)
-          {:keys [segments]} (game/collide-platforms-with-segments walker [short-floor] dt)]
+          {:keys [segments]} (collision/collide-platforms-with-segments walker [short-floor] dt)]
       (is (= 2 (count segments)))
       (is (close-to? 0.2 (:t1 (first segments))))
       (is (close-to? 100 (:x1 (first segments))))
@@ -64,7 +65,7 @@
       (is (> (:y1 (second segments)) 84))))
   (testing "landing splits descent from horizontal slide"
     (let [falling (body 100 79 :vx 200 :vy 400)
-          {:keys [player segments]} (game/collide-platforms-with-segments falling [floor] dt)]
+          {:keys [player segments]} (collision/collide-platforms-with-segments falling [floor] dt)]
       (is (close-to? 84 (:y player)))
       (is (= 2 (count segments)))
       (is (close-to? 0.5 (:t1 (first segments))))

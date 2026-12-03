@@ -3,6 +3,7 @@
             [clojure-arena.game :as game]
             [clojure-arena.match-test-helpers :as match-helpers]
             [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             [clojure-arena.transport :as transport]))
 
 (def ^:private sockets (atom []))
@@ -195,7 +196,7 @@
     (doseq [frame [(snapshot-frame 7 stale-world)
                    (snapshot-frame 8 unassigned-world)]]
       (let [message (protocol/decode frame)]
-        (is (true? (protocol/snapshot-message? message)))
+        (is (true? (snapshot/snapshot-message? message)))
         (receive! socket frame)
         (is (= {:kind :decode-failed} (:error @transport/connection-state))
             "a stale or unassigned snapshot does not clear the diagnostic")

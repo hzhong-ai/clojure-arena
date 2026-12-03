@@ -108,16 +108,21 @@ sobre 800 × 480. `client/init` registra manejadores de eventos, bucle RAF y tra
 
 | Módulo | Responsabilidad | Funciones clave |
 | --- | --- | --- |
-| `game.cljc` (puro) | Física de jugadores, colisiones en trayectoria, Dash, reaparición y paso del mundo | `game/make-player`, `game/step`, `game/step-player`, `game/collide-platforms-with-segments` |
+| `game.cljc` (puro) | Física de jugadores, habilidades, Dash, reaparición y paso del mundo | `game/make-player`, `game/step`, `game/step-player`, `game/resolve-ring-out` |
+| `collision.cljc` (puro) | Colisiones en trayectoria contra plataformas sólidas y semisólidas | `collision/collide-platforms-with-segments`, `collision/collide-platforms`, `collision/grounded?` |
 | `ledge.cljc` (puro) | Agarre y estado en esquinas superiores de `:main` | `ledge/sweep-capture`, `ledge/hanging?`, `ledge/clear-ledge-state` |
 | `combat.cljc` (puro) | Prioridad ofensiva y resolución multifuente de daño, impulsos y carga de Nova | `combat/select-offensive-action`, `combat/pending-melee-events`, `combat/radial-blast-event`, `combat/resolve-hits` |
 | `projectile.cljc` (puro) | Creación, barrido en trayectoria, detonación y limpieza de granadas | `projectile/make-grenade`, `projectile/sweep-projectiles`, `projectile/remove-for-owner` |
 | `match.cljc` (puro) | Fases de partida, contendientes, puntuaciones, resultados y reinicios | `match/add-player`, `match/remove-player`, `match/step`, `match/result-for` |
-| `protocol.cljc` (puro) | Decodificación EDN segura, fusión de entradas y validación de instantáneas | `protocol/read-client-message`, `protocol/merge-pending-input`, `protocol/snapshot-message?` |
+| `protocol.cljc` (puro) | Contrato de mensajes: decodificación EDN segura y fusión de entradas | `protocol/read-client-message`, `protocol/merge-pending-input`, `protocol/server-message?` |
+| `snapshot.cljc` (puro) | Validación del esquema de las instantáneas del mundo | `snapshot/snapshot-message?` |
 | `room.clj` | Agente de la sala, transiciones `join`/`input`/`tick`/`leave` y efectos confirmados | `room/make-room`, `room/apply-room-message`, `room/enqueue-room-message!` |
 | `ticker.clj` | Planificador cada 25 ms con a lo sumo un tick pendiente | `ticker/make-driver`, `ticker/start!`, `ticker/stop!` |
 | `publication.clj` | Cola acotada de una instantánea y trabajador de publicación dedicado | `publication/start!`, `publication/publish!`, `publication/stop!` |
 | `heartbeat.clj` | Pings de control cada 5 s, validación de pong y límite de 15 s con reloj monótono | `heartbeat/make-driver`, `heartbeat/start!`, `heartbeat/stop!` |
 | `server.clj` | Servidor Ring/http-kit, ciclo WebSocket, difusión y apagado coordinado | `server/start!`, `server/stop!`, `server/broadcast-world!` |
 | `transport.cljs` | Sesión WebSocket del cliente, envío de entradas y validación de mensajes | `transport/start!`, `transport/stop!`, `transport/send-input!` |
-| `client.cljs` | Manejadores de eventos, modo local `offline-world`, bucle RAF, Canvas y panel | `client/init`, `client/stop!`, `client/frame`, `client/advance-world!` |
+| `client.cljs` | Ciclo de vida, modo local `offline-world` y bucle RAF | `client/init`, `client/stop!`, `client/frame`, `client/advance-world!` |
+| `input.cljs` | Manejadores de eventos de teclado y puntero, y acciones pendientes | `input/handle-key-down!`, `input/read-inputs`, `input/consume-inputs!` |
+| `render.cljs` | Dibujo del mundo en el Canvas | `render/draw-world`, `render/draw-player` |
+| `hud.cljs` | Panel de jugadores y de partida en el DOM | `hud/render-players!`, `hud/render-match!` |

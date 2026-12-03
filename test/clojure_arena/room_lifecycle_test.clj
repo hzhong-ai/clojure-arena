@@ -1,7 +1,8 @@
 (ns clojure-arena.room-lifecycle-test
   (:require [clojure.test :refer [deftest is]]
             [clojure-arena.protocol :as protocol]
-            [clojure-arena.room :as room])
+            [clojure-arena.room :as room]
+            [clojure-arena.snapshot :as snapshot])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (defn- await-agent! [room-agent]
@@ -150,5 +151,5 @@
         (is (= (set (map :player-id (vals (:members state))))
                (set (keys (get-in state [:world :players])))
                (set (keys (:inputs-by-player state)))))
-        (is (protocol/snapshot-message? {:type :snapshot :tick (:tick state) :world (:world state)})))
+        (is (snapshot/snapshot-message? {:type :snapshot :tick (:tick state) :world (:world state)})))
       (finally (remove-watch room-agent watch-key) (await-for 3000 room-agent)))))

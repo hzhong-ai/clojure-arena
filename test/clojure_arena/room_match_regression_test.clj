@@ -4,7 +4,8 @@
             [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.protocol :as protocol]
-            [clojure-arena.room :as room])
+            [clojure-arena.room :as room]
+            [clojure-arena.snapshot :as snapshot])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (defn- apply-room [state message]
@@ -77,7 +78,7 @@
         (is (= #{:cyan :crimson :amber :green} (set (map :color (vals members)))))
         (is (= (set tokens) (set (:connection-tokens effect))))
         (is (= (:world state) (:world snapshot)))
-        (is (protocol/snapshot-message? snapshot))
+        (is (snapshot/snapshot-message? snapshot))
         (is (= (protocol/decode (pr-str snapshot)) snapshot)))
       (finally
         (.countDown release)
@@ -110,7 +111,7 @@
       (is (= :running (get-in two-entrants [:world :match :phase])))
       (is (= 1 (get-in two-entrants [:world :match :id])))
       (is (= 180 (get-in two-entrants [:world :match :time-seconds-left])))
-      (is (protocol/snapshot-message? running-snapshot)))
+      (is (snapshot/snapshot-message? running-snapshot)))
     (testing "late arrivals own snapshots but cannot enter the frozen contender roster"
       (is (= #{:player-1 :player-2}
              (set (keys (get-in with-observers [:world :match :contenders])))))
@@ -119,7 +120,7 @@
       (is (= :green (get-in with-observers [:members :connection-d :color])))
       (is (= (assoc protocol/neutral-input :horizontal 1)
              (get-in observer-d-input [:inputs-by-player :player-4])))
-      (is (protocol/snapshot-message?
+      (is (snapshot/snapshot-message?
            {:type :snapshot :tick 120 :world (:world observer-d-input)})))
     (testing "a departing contender forfeits captured stats and decides the result"
       (is (= :finished (get-in forfeited [:world :match :phase])))
@@ -132,7 +133,7 @@
       (is (= result (get-in observer-left [:world :match :result])))
       (is (not (contains? (get-in observer-left [:world :match :contenders])
                           :player-3)))
-      (is (protocol/snapshot-message?
+      (is (snapshot/snapshot-message?
            {:type :snapshot :tick 120 :world (:world observer-left)})))
     (testing "intermission reset includes only currently connected members"
       (is (= :finished (get-in before-reset [:world :match :phase])))
@@ -150,7 +151,7 @@
       (is (= (:members observer-left) (:members reset-room)))
       (is (empty? (get-in reset-room [:world :match :contenders])))
       (is (nil? (get-in reset-room [:world :match :result])))
-      (is (protocol/snapshot-message?
+      (is (snapshot/snapshot-message?
            {:type :snapshot :tick 320 :world (:world reset-room)})))
     (testing "the rematch starts with fresh protection and a new match ID"
       (is (= :countdown (get-in before-rematch [:world :match :phase])))
@@ -164,7 +165,7 @@
         (is (= 2 (:protection-seconds-left player)))
         (is (= (:spawn-x player) (:x player)))
         (is (= (:spawn-y player) (:y player))))
-      (is (protocol/snapshot-message?
+      (is (snapshot/snapshot-message?
            {:type :snapshot :tick 440 :world (:world rematch)})))))
 
 (deftest time-limit-ranks-stocks-before-percentage-and-draws-exact-ties
@@ -280,7 +281,7 @@
       (is (= :finished (get-in finished-mid-windup [:world :match :phase])))
       (is (empty? (get-in finished-mid-windup [:world :projectiles])))
       (is (zero? (get-in finished-mid-windup [:world :players :player-1 :nova-windup-ticks-left])))
-      (is (protocol/snapshot-message?
+      (is (snapshot/snapshot-message?
            {:type :snapshot :tick (:tick finished-mid-windup)
             :world (:world finished-mid-windup)})))))
 
@@ -300,7 +301,7 @@
             last-effect (first (peek @delivered))]
         (is (= (set tokens) (set (:connection-tokens last-effect))))
         (is (= (:world world-snap) (get-in last-effect [:message :world])))
-        (is (protocol/snapshot-message? (:message last-effect)))
+        (is (snapshot/snapshot-message? (:message last-effect)))
         (is (= (:message last-effect)
                (protocol/decode (pr-str (:message last-effect))))))
       (finally

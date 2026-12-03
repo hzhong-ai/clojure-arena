@@ -2,7 +2,9 @@
   (:require [cljs.test :refer-macros [deftest is testing]]
             [clojure.string :as string]
             [clojure-arena.client :as client]
+            [clojure-arena.hud :as client-hud]
             [clojure-arena.hud-test-support :as hud]
+            [clojure-arena.render :as render]
             [clojure-arena.transport :as transport]))
 
 (defn window-double []
@@ -53,11 +55,11 @@
   (hud/canvas-text context))
 
 (defn draw-with-controls! [canvas world drawn-bodies]
-  (with-redefs [client/draw-background (fn [_canvas] nil)
-                client/draw-platform (fn [_canvas _platform] nil)
-                client/draw-player (fn [_canvas player]
+  (with-redefs [render/draw-background (fn [_canvas] nil)
+                render/draw-platform (fn [_canvas _platform] nil)
+                render/draw-player (fn [_canvas player]
                                      (swap! drawn-bodies conj (:x player)))]
-    (client/draw-world canvas world)))
+    (render/draw-world canvas world)))
 
 (deftest offline-control-label-and-current-row-default-to-player-one
   (let [dom (hud/make-dom)
@@ -71,7 +73,7 @@
       (reset! transport/connection-state {:status :closed})
       (reset-client!)
       (hud/reset-counters! counters)
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (set! (.-fillStyle ctx) "#334455")
       (set! (.-font ctx) "10px monospace")
       (set! (.-textAlign ctx) "right")
@@ -88,7 +90,7 @@
             "only the active contenders are drawn; respawning and observer bodies are skipped")
         (is (= before [(.-fillStyle ctx) (.-font ctx) (.-textAlign ctx) (.-textBaseline ctx)])
             "drawing the label restores fill, font, alignment, and baseline")
-        (client/render-match! world)
+        (client-hud/render-match! world)
         (is (row-controlled? dom "player-1"))
         (is (= "player-1" (.-textContent (:id (hud/row-fields (hud/row-for dom "player-1"))))))
         (is (not (row-controlled? dom "player-2")))
@@ -113,7 +115,7 @@
               {:status :ready
                :admission :accepted
                :identity {:player-id :player-2 :color :crimson}})
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (draw-with-controls! canvas world bodies)
       (is (empty? (label-texts ctx))
           "admission alone does not establish control before the first shared snapshot")
@@ -128,7 +130,7 @@
                :admission :accepted
                :identity {:player-id :player-2 :color :crimson}
                :snapshot {:tick 1 :world world}})
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (draw-with-controls! canvas world bodies)
       (is (= ["Tú"] (label-texts ctx)))
       (is (row-controlled? dom "player-2"))
@@ -139,7 +141,7 @@
       (reset! bodies [])
       (swap! transport/connection-state assoc
              :status :error :error {:kind :network})
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (draw-with-controls! canvas world bodies)
       (is (transport/connected?)
           "a transient error keeps an admitted, open session's control identity")
@@ -164,7 +166,7 @@
               {:status :ready :admission :accepted
                :identity {:player-id :player-3 :color :amber}
                :snapshot {:tick 2 :world world}})
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (draw-with-controls! canvas world bodies)
       (is (empty? (label-texts ctx))
           "a respawning controlled identity has no visible body to label")
@@ -177,7 +179,7 @@
               {:status :ready :admission :accepted
                :identity {:player-id :player-4 :color :green}
                :snapshot {:tick 3 :world world}})
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (draw-with-controls! canvas world bodies)
       (is (empty? (label-texts ctx))
           "an active observer outside the contender set also has no floating label")
@@ -190,7 +192,7 @@
       (reset! transport/connection-state
               {:status :ready :admission :accepted
                :identity {:player-id :player-4 :color :green}})
-      (client/render-match! world)
+      (client-hud/render-match! world)
       (draw-with-controls! canvas world bodies)
       (is (empty? (label-texts ctx))
           "a reconnect without its own identity and first snapshot cannot reuse stale ownership")

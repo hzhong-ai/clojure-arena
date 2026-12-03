@@ -2,7 +2,7 @@
   (:require [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -15,7 +15,7 @@
     (is (= [0 :waiting] ((juxt :stocks :lifecycle) observer)))
     (is (not (match/playing? joined :player-3)))
     (is (= observer (get-in advanced [:players :player-3])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 121 :world advanced}))))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 121 :world advanced}))))
 
 (deftest only-roster-players-enter-physics-even-with-a-faulty-active-observer
   (let [started (match/step (countdown/entrants) {} 3)

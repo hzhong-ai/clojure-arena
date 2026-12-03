@@ -1,10 +1,10 @@
 (ns clojure-arena.server-match-flow-test
   (:require [clojure.test :refer [deftest is testing]]
-            [clojure-arena.protocol :as protocol]
             [clojure-arena.room :as room]
             [clojure-arena.server :as server]
             [clojure-arena.server-leave-test :as leave]
             [clojure-arena.server-snapshot-test :as snapshots]
+            [clojure-arena.snapshot :as snapshot]
             [clojure-arena.ticker :as ticker]
             [clojure-arena.websocket-test :as ws]
             [org.httpkit.server :as http]))
@@ -27,7 +27,7 @@
   (let [messages (#'snapshots/snapshots-at! connections tick-number)]
     (is (apply = messages)
         (str "all clients should receive the same world at tick " tick-number))
-    (is (every? protocol/snapshot-message? messages))
+    (is (every? snapshot/snapshot-message? messages))
     messages))
 
 (defn- await-departure! [room-agent player-id]
@@ -86,7 +86,7 @@
               (is (true? (get-in world [:match :contenders :player-1 :forfeited?])))
               (is (nil? (get-in world [:players :player-1])))
               (is (= :waiting (get-in world [:players :player-3 :lifecycle])))
-              (is (every? protocol/snapshot-message? finished)))
+              (is (every? snapshot/snapshot-message? finished)))
           (let [departed-observer (:identity observer-a)]
             (#'ws/close-websocket! (:websocket observer-a) (:events observer-a))
             (is (#'leave/await-room-state!

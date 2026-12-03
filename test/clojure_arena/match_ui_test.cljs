@@ -1,6 +1,7 @@
 (ns clojure-arena.match-ui-test
   (:require [cljs.test :refer-macros [deftest is use-fixtures]]
-            [clojure-arena.client :as client]
+            [clojure-arena.hud :as hud]
+            [clojure-arena.render :as render]
             [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]))
@@ -25,9 +26,9 @@
 
 (deftest match-clock-and-phase-labels-follow-the-snapshot
   (doseq [[seconds text] [[180 "03:00"] [179.975 "03:00"] [60 "01:00"] [0.025 "00:01"] [0 "00:00"]]]
-    (is (= text (client/format-clock seconds))))
-  (is (= "Esperando jugadores (mínimo 2)." (client/match-status-text match/initial-match)))
-  (is (= "La partida comienza en 1 s" (client/match-status-text {:phase :countdown :countdown-seconds-left 0.025}))))
+    (is (= text (hud/format-clock seconds))))
+  (is (= "Esperando jugadores (mínimo 2)." (hud/match-status-text match/initial-match)))
+  (is (= "La partida comienza en 1 s" (hud/match-status-text {:phase :countdown :countdown-seconds-left 0.025}))))
 
 (deftest departed-winner-and-standings-use-captured-order-and-neutral-text
   (let [running (match/step (countdown/entrants) {} 3)
@@ -38,7 +39,7 @@
                                                    "match-standings" standings "players" players nil))
                       :createElement (fn [_] (element))}]
     (with-redefs [js/document doc]
-      (client/render-match! departed)
+      (hud/render-match! departed)
       (is (= "Ganador: player-1 · Último contendiente" (.-textContent result)))
       (is (= 0 (.-length (.-children players))))
       (let [rows (array-seq (.-children standings))]
@@ -49,7 +50,7 @@
                (.-textContent (aget (.-children (first rows)) 4))))
         (is (nil? (.-color (.-style (aget (.-children (first rows)) 4))))))
       (is (nil? (.-color (.-style result))))
-      (client/render-match! (assoc departed :match match/initial-match))
+      (hud/render-match! (assoc departed :match match/initial-match))
       (is (= "" (.-textContent result)))
       (is (= 0 (.-length (.-children standings)))))
     (is (= :player-1 (get-in departed [:match :result :winner-id])))))
@@ -61,10 +62,10 @@
         doc #js {:getElementById (fn [id] (when (= "players" id) players))
                       :createElement (fn [_] (element))}]
     (with-redefs [js/document doc
-                  client/draw-background (fn [& _]) client/draw-platform (fn [& _])
-                  client/draw-player (fn [_ player] (swap! drawn conj player))]
-      (client/draw-world #js {:getContext (fn [_] #js {:fillText (fn [& _])})} world)
-      (client/render-match! world)
+                  render/draw-background (fn [& _]) render/draw-platform (fn [& _])
+                  render/draw-player (fn [_ player] (swap! drawn conj player))]
+      (render/draw-world #js {:getContext (fn [_] #js {:fillText (fn [& _])})} world)
+      (hud/render-match! world)
       (is (= 2 (count @drawn)))
       (is (= 3 (.-length (.-children players))))
       (is (= "Observador · próxima partida"

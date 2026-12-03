@@ -2,11 +2,12 @@
   (:require [clojure-arena.match-test-helpers :as match-helpers]
             [clojure-arena.game :as game]
             [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
 (defn- valid-snapshot? [snapshot]
-  (protocol/snapshot-message? (update snapshot :world match-helpers/running-world)))
+  (snapshot/snapshot-message? (update snapshot :world match-helpers/running-world)))
 
 (deftest stocks-are-independent-from-percentage-and-other-players
   (let [a (game/make-player "#22d3ee" 400 160)

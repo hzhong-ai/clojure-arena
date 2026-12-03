@@ -1,7 +1,7 @@
 (ns clojure-arena.match-victory-test
   (:require [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -21,7 +21,7 @@
     (is (= (:players finished) (:players later)))
     (is (= (get-in finished [:match :time-seconds-left]) (get-in later [:match :time-seconds-left])))
     (is (= result (get-in departed [:match :result])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 121 :world departed}))))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 121 :world departed}))))
 
 (deftest simultaneous-final-exits-draw-and-leave-resolves-a-single-survivor
   (let [running (match/step (countdown/entrants) {} 3)

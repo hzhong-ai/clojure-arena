@@ -3,6 +3,7 @@
             [clojure-arena.protocol :as protocol]
             [clojure-arena.room :as room]
             [clojure-arena.server :as server]
+            [clojure-arena.snapshot :as snapshot]
             [clojure-arena.ticker :as ticker]
             [clojure-arena.websocket-test :as ws]
             [org.httpkit.server :as http])
@@ -112,7 +113,7 @@
                                  [:world :players :player-2 :accumulated-percentage])))
               (is (= 1 (get-in (first messages)
                                 [:world :players :player-1 :melee-strike-id])))
-              (is (every? protocol/snapshot-message? messages))))))
+              (is (every? snapshot/snapshot-message? messages))))))
       (finally
         (doseq [{:keys [websocket]} @connections] (#'ws/abort-websocket! websocket))
         (server/stop! instance)))))
@@ -303,7 +304,7 @@
                 (is (= (-> (room/make-spawn-player :cyan)
                            (assoc :stocks 2 :protection-seconds-left 2))
                        player))
-                (is (every? protocol/snapshot-message? returned)))
+                (is (every? snapshot/snapshot-message? returned)))
               (enqueue-ticks! room-agent 80)
               (let [unprotected (snapshots-at! accepted (+ respawn-tick 80))
                     player (get-in (first unprotected) [:world :players :player-1])]

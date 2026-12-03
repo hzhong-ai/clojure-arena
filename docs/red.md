@@ -16,7 +16,7 @@ La sala admite hasta 4 jugadores con los colores `:cyan`, `:crimson`, `:amber` y
 
 ## Mensajes EDN
 
-Los mensajes por WebSocket viajan como un único valor EDN validado por `protocol.cljc` (sin evaluación de código).
+Los mensajes por WebSocket viajan como un único valor EDN validado por `protocol.cljc` (sin evaluación de código); el esquema de las instantáneas se valida en `snapshot.cljc`.
 
 | Dirección | Mensaje | Uso |
 | --- | --- | --- |

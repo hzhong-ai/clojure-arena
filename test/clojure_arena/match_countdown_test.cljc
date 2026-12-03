@@ -1,7 +1,7 @@
 (ns clojure-arena.match-countdown-test
   (:require [clojure-arena.game :as game]
             [clojure-arena.match :as match]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -25,7 +25,7 @@
     (is (= #{:player-1 :player-2} (set (keys (get-in started [:match :contenders])))))
     (is (= (game/grant-spawn-protection (game/make-player "#22d3ee" 340 160))
            (get-in started [:players :player-1])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 120 :world started}))))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 120 :world started}))))
 
 (deftest cancellation-and-new-admission-get-a-full-new-countdown
   (let [partial (match/step (entrants) {} 2)

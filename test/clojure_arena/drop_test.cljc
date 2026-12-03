@@ -1,5 +1,6 @@
 (ns clojure-arena.drop-test
-  (:require [clojure-arena.game :as game]
+  (:require [clojure-arena.collision :as collision]
+            [clojure-arena.game :as game]
             [clojure-arena.fixtures :as fixtures]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
@@ -151,7 +152,7 @@
         above (first (filter #(< (+ (get-in % [:players :player-1 :y]) player-radius)
                                  (:y upper-semisolid))
                              rising-states))
-        landed (first (filter #(game/grounded? (fixtures/player-of %) upper-semisolid)
+        landed (first (filter #(collision/grounded? (fixtures/player-of %) upper-semisolid)
                               rising-states))]
     (is (some? partial))
     (is (= :upper (get-in partial [:players :player-1 :drop-through-platform-id])))

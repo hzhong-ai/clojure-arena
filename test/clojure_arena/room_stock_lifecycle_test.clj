@@ -2,7 +2,8 @@
   (:require [clojure-arena.match-test-helpers :as match-helpers]
             [clojure.test :refer [deftest is testing]]
             [clojure-arena.protocol :as protocol]
-            [clojure-arena.room :as room]))
+            [clojure-arena.room :as room]
+            [clojure-arena.snapshot :as snapshot]))
 
 (deftest stock-loss-keeps-session-ownership-and-consumes-inactive-actions
   (let [joined (reduce (fn [state token]
@@ -25,7 +26,7 @@
            (select-keys (get-in next-result [:room :world :players :player-1])
                         [:stocks :lifecycle :x :y :vx :vy])))
     (is (= #{:session :partner} (set (:connection-tokens (first (:effects result))))))
-    (is (protocol/snapshot-message? (:message (first (:effects result)))))
+    (is (snapshot/snapshot-message? (:message (first (:effects result)))))
     (is (= (:world after) (:world (:message (first (:effects result))))))))
 
 (defn- join-room [state connection-token]
@@ -82,7 +83,7 @@
       (is (= #{:blast-bounds :platforms :players :projectiles :next-event-id :match}
              (set (keys (:world snapshot)))))
       (is (= snapshot decoded))
-      (is (protocol/snapshot-message? decoded))
+      (is (snapshot/snapshot-message? decoded))
       (is (protocol/server-message? decoded))
       (is (= :green (get-in after-first [:members :connection-d :color])))
       (is (= "#4ade80" (get-in after-first [:world :players :player-4 :color])))
@@ -115,5 +116,5 @@
     (doseq [state [loss before-return returned expired]
             effect (:effects state)]
       (is (= #{:a :b} (set (:connection-tokens effect))))
-      (is (protocol/snapshot-message? (:message effect)))
+      (is (snapshot/snapshot-message? (:message effect)))
       (is (= (:message effect) (protocol/decode (pr-str (:message effect))))))))

@@ -11,6 +11,17 @@
                   (= 1 (.-readyState socket))
                   (= :accepted (:admission @connection-state))))))
 
+(def local-player-id :player-1)
+
+(defn controlled-player-id
+  "Returns the player ID this browser controls: the assigned identity once a
+  snapshot arrives while connected, or the local player offline."
+  []
+  (if (connected?)
+    (when (:snapshot @connection-state)
+      (get-in @connection-state [:identity :player-id]))
+    local-player-id))
+
 (defn websocket-url [page-url]
   (let [page (js/URL. page-url)
         configured (.get (.-searchParams page) "server")

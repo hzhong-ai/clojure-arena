@@ -1,5 +1,6 @@
 (ns clojure-arena.semisolid-test
-  (:require [clojure-arena.game :as game]
+  (:require [clojure-arena.collision :as collision]
+            [clojure-arena.game :as game]
             [clojure-arena.fixtures :as fixtures]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
@@ -48,7 +49,7 @@
 (deftest fast-descending-sweep-lands-at-the-crossing-time
   (let [player (player-at {:x 90 :y 155 :vx 200 :vy 300
                            :spawn-locked? true :air-jumps-left 0})
-        landed (game/collide-platforms player [semisolid] 0.1)]
+        landed (collision/collide-platforms player [semisolid] 0.1)]
     (is (close-to? (:x landed) 110 1e-8))
     (is (close-to? (:y landed) (- (:y semisolid) player-radius) 1e-8))
     (is (zero? (:vy landed)))
@@ -64,7 +65,7 @@
                                    (- (:y semisolid) player-radius))
                                 (neg? (get-in % [:players :player-1 :vy])))
                           states)
-        landed (first (filter #(game/grounded? (fixtures/player-of %) semisolid) states))]
+        landed (first (filter #(collision/grounded? (fixtures/player-of %) semisolid) states))]
     (is rose-above?)
     (is (some? landed))
     (when landed
@@ -73,11 +74,11 @@
       (is (= 1 (get-in landed [:players :player-1 :air-jumps-left]))))))
 
 (deftest rising-side-and-underside-paths-pass-through
-  (let [rising (game/collide-platforms
+  (let [rising (collision/collide-platforms
                  (player-at {:x 92 :y 230 :vy -1000}) [semisolid] 0.1)
-        side (game/collide-platforms
+        side (collision/collide-platforms
                (player-at {:x 60 :y 204 :vx 800 :vy 0}) [semisolid] 0.1)
-        underside (game/collide-platforms
+        underside (collision/collide-platforms
                     (player-at {:x 150 :y 240 :vy -1000}) [semisolid] 0.1)]
     (is (< (:y rising) (- (:y semisolid) player-radius)))
     (is (== -1000 (:vy rising)))
@@ -91,13 +92,13 @@
              (+ (:x semisolid) (/ (:width semisolid) 2))
              (+ (:x semisolid) (:width semisolid))]]
     (let [player (player-at {:x x :vy 0})]
-      (is (game/grounded? player semisolid))
-      (is (= semisolid (game/supporting-platform player [semisolid])))))
+      (is (collision/grounded? player semisolid))
+      (is (= semisolid (collision/supporting-platform player [semisolid])))))
   (doseq [x [(dec (:x semisolid))
              (inc (+ (:x semisolid) (:width semisolid)))]]
     (let [player (player-at {:x x :vy 0})]
-      (is (not (game/grounded? player semisolid)))
-      (is (nil? (game/supporting-platform player [semisolid]))))))
+      (is (not (collision/grounded? player semisolid)))
+      (is (nil? (collision/supporting-platform player [semisolid]))))))
 
 (deftest descending-upper-corner-contact-does-not-unlock-or-refill
   (doseq [[x direction] [[(- (:x semisolid) 8) -1]
@@ -111,7 +112,7 @@
       (is (= direction (if (neg? (:vx player)) -1 1)))
       (is (true? (:spawn-locked? player)))
       (is (zero? (:air-jumps-left player)))
-      (is (not (game/grounded? player semisolid))))))
+      (is (not (collision/grounded? player semisolid))))))
 
 (deftest slow-and-fast-departures-round-both-ends-without-penetration
   (let [left (:x semisolid)
@@ -182,7 +183,7 @@
         jumped (fixtures/step world {:jump? true} dt)
         states (take 120 (iterate #(fixtures/step % {} dt) jumped))
         above (some #(< (get-in % [:players :player-1 :y]) (- (:y left) player-radius)) states)
-        landed (first (filter #(game/grounded? (fixtures/player-of %) left) states))]
+        landed (first (filter #(collision/grounded? (fixtures/player-of %) left) states))]
     (is above)
     (is (some? landed))
     (when landed
@@ -194,8 +195,8 @@
         wall {:id :wall :type :solid :x 260 :y 150 :width 16 :height 100}
         incoming (player-at {:x 230 :y 170 :vx 220 :vy 200 :spawn-locked? false
                              :air-jumps-left 0})
-        a (game/collide-platforms incoming [floor wall] 0.1)
-        b (game/collide-platforms incoming [wall floor] 0.1)]
+        a (collision/collide-platforms incoming [floor wall] 0.1)
+        b (collision/collide-platforms incoming [wall floor] 0.1)]
     (is (= a b))
     (is (close-to? (:x a) 244 1e-8))
     (is (close-to? (:y a) 184 1e-8))

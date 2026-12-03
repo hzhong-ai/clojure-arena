@@ -4,6 +4,7 @@
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
             [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -64,8 +65,8 @@
     (is (= 0 (get-in at-320-loss [:match :contenders :player-2 :self-falls])))
     (is (= 0 (get-in at-321-loss [:match :contenders :player-1 :eliminations])))
     (is (= 1 (get-in at-321-loss [:match :contenders :player-2 :self-falls])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 1 :world at-320-loss}))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 2 :world at-321-loss})))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 1 :world at-320-loss}))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 2 :world at-321-loss})))
 
   (testing "Q-blocked hits record attribution, immune hits do not, E/Q preserve, and respawn clears"
     (let [q-victim (-> (running-duel)
@@ -158,7 +159,7 @@
         "no fallback to older nonforfeited attacker")
     (is (= 0 (get-in victim-falls [:match :contenders :player-2 :eliminations])))
     (is (= 1 (get-in victim-falls [:match :contenders :player-3 :self-falls])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 10 :world victim-falls}))))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 10 :world victim-falls}))))
 
 (deftest simultaneous-final-stock-eliminations-and-exiting-attacker-exclusion
   (testing "mutual last-stock ring-outs credit both from pre-loss roster and preserve standings"
@@ -180,7 +181,7 @@
       (is (= [0 0] (mapv :self-falls (:standings result))))
       (is (= [1 1] (mapv :eliminations (:standings result))))
       (is (= mutual-exit (:world (protocol/decode (pr-str {:type :snapshot :tick 4 :world mutual-exit})))))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 4 :world mutual-exit}))))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 4 :world mutual-exit}))))
 
   (testing "exiting attacker cannot gain credit from pending melee or grenade on its exit tick"
     (let [grenade {:id 1 :kind :grenade :owner-id :player-1

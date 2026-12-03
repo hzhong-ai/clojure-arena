@@ -3,7 +3,8 @@
             [clojure-arena.game :as game]
             [clojure-arena.match-test-helpers :as match-helpers]
             [clojure-arena.protocol :as protocol]
-            [clojure-arena.room :as room]))
+            [clojure-arena.room :as room]
+            [clojure-arena.snapshot :as snapshot]))
 
 (defn- join-room [state connection-token]
   (:room (room/apply-room-message state
@@ -25,7 +26,7 @@
                    :world (match-helpers/running-world game/initial-world)}
           decoded (protocol/decode (pr-str message))]
       (is (= message decoded))
-      (is (protocol/snapshot-message? decoded))
+      (is (snapshot/snapshot-message? decoded))
       (is (protocol/server-message? decoded))))
   (testing "the snapshot emitted after a real room physics tick is wire-safe"
     (let [joined (-> room/initial-room
@@ -52,7 +53,7 @@
       (is (> (get-in next-room [:world :players :player-1 :y]) before-y)
           "physics begins on the tick after match start")
       (is (= message decoded))
-      (is (protocol/snapshot-message? decoded))
+      (is (snapshot/snapshot-message? decoded))
       (is (protocol/server-message? decoded)))))
 
 (deftest ticks-broadcast-one-snapshot-only-for-admitted-members-test

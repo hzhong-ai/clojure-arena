@@ -5,6 +5,7 @@
             [clojure-arena.match-countdown-test :as countdown]
             [clojure-arena.protocol :as protocol]
             #?(:clj [clojure-arena.room :as room])
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -180,7 +181,7 @@
     (is (close-to? 57.5 (get-in attacker-respawned [:players :player-1 :nova-charge]))
         "nova-charge persists across respawn while cooldowns reset")
     (is (zero? (get-in attacker-respawned [:players :player-1 :grenade-cooldown-left])))
-    (is (protocol/snapshot-message? {:type :snapshot :tick 10 :world clamped}))
+    (is (snapshot/snapshot-message? {:type :snapshot :tick 10 :world clamped}))
     (is (= clamped (:world (protocol/decode (pr-str {:type :snapshot :tick 10 :world clamped})))))
     (is (zero? (get-in rematch-reset [:players :player-1 :nova-charge])))
     (is (zero? (get-in rematch-start [:players :player-1 :nova-charge]))))

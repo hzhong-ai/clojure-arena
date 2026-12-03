@@ -3,7 +3,7 @@
             [clojure-arena.match :as match]
             [clojure-arena.match-countdown-test :as countdown]
             [clojure-arena.projectile :as projectile]
-            [clojure-arena.protocol :as protocol]
+            [clojure-arena.snapshot :as snapshot]
             #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [cljs.test :refer-macros [deftest is testing]])))
 
@@ -208,7 +208,7 @@
       (is (= :running (get-in departed [:match :phase])))
       (is (= [:player-2] (mapv :owner-id (:projectiles departed))))
       (is (= [:player-2] (mapv :owner-id (:projectiles reused-cyan))))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 10 :world reused-cyan}))))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 10 :world reused-cyan}))))
   (testing "match finish clears live grenades on both last-contender and time-limit"
     (let [running (-> (match/step (countdown/entrants) {} 3)
                       (update-in [:players :player-1] assoc :spawn-locked? false))
@@ -219,7 +219,7 @@
       (is (= 1 (count (:projectiles with-grenade))))
       (is (= :finished (get-in by-forfeit [:match :phase])))
       (is (empty? (:projectiles by-forfeit)))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 11 :world by-forfeit}))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 11 :world by-forfeit}))
       (is (= :finished (get-in by-timeout [:match :phase])))
       (is (empty? (:projectiles by-timeout)))
-      (is (protocol/snapshot-message? {:type :snapshot :tick 12 :world by-timeout})))))
+      (is (snapshot/snapshot-message? {:type :snapshot :tick 12 :world by-timeout})))))
