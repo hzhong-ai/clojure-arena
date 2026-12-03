@@ -1,6 +1,6 @@
 # Clojure Arena
 
-Juego de plataformas y pelea en el navegador para 2–4 jugadores conectados, escrito en Clojure (servidor autoritativo en la JVM) y ClojureScript (cliente en Canvas) con simulación inmutable compartida (`.cljc`). Proyecto final del curso de Lenguajes de Programación.
+Juego de plataformas y pelea en el navegador para 2 a 4 jugadores conectados, escrito en Clojure (servidor autoritativo en la JVM) y ClojureScript (cliente en Canvas) con simulación inmutable compartida (`.cljc`). Proyecto final del curso de Lenguajes de Programación.
 
 ## Ejecutar en Ubuntu
 
@@ -34,7 +34,7 @@ Pasos para Ubuntu 22.04 / 24.04:
    just build
    just server 127.0.0.1 8082
    ```
-7. Abrir `http://127.0.0.1:8082/` en dos pestañas o navegadores (2–4 jugadores; un quinto es rechazado y con uno solo espera a un segundo jugador). Para otros dispositivos en la red, ejecutar `just server 0.0.0.0 8082` y abrir `http://<IP-del-equipo>:8082/`.
+7. Abrir `http://127.0.0.1:8082/` en dos pestañas o navegadores (2 a 4 jugadores; un quinto es rechazado y con uno solo espera a un segundo jugador). Para otros dispositivos en la red, ejecutar `just server 0.0.0.0 8082` y abrir `http://<IP-del-equipo>:8082/`.
 
 ## Con Docker (opcional)
 
@@ -67,15 +67,14 @@ Abrir `http://127.0.0.1:8082/`. El archivo [deploy/compose.yaml](deploy/compose.
 
 ## Documentación
 
-- [Especificación del juego](docs/game-specification.md)
-- [Arquitectura](docs/architecture.md)
-- [Simulación](docs/simulation.md)
-- [Combate](docs/combat.md)
-- [Partidas](docs/matches.md)
-- [Red y protocolo](docs/networking.md)
-- [Desarrollo y comandos](docs/development.md)
-- [Sistema de diseño](docs/design-system.md)
-- [Hoja de ruta por hitos](docs/implementation-roadmap.md)
+- [Especificación del juego](docs/especificacion.md)
+- [Arquitectura](docs/arquitectura.md)
+- [Simulación](docs/simulacion.md)
+- [Combate](docs/combate.md)
+- [Partidas](docs/partidas.md)
+- [Red y protocolo](docs/red.md)
+- [Desarrollo y comandos](docs/desarrollo.md)
+- [Hoja de ruta por hitos](docs/hoja-de-ruta.md)
 
 ## Licencia
 

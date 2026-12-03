@@ -66,10 +66,6 @@ build optimizado en `/tmp/clojure-arena-sequential-check/js`; un argumento de di
 opcional cambia esa salida aislada. Ninguno de estos comandos inicia un servidor de desarrollo
 persistente ni demuestra los píxeles nativos de Canvas, el foco o el acceso desde otro dispositivo.
 
-Usa [Verificación multijugador](multiplayer-verification.md) para cuatro navegadores,
-rechazo del quinto cliente, reconexión y comprobaciones remotas, o
-[Verificación de la simulación](simulation-verification.md) para el entorno de pruebas sin conexión.
-
 Para CI o un observador de cambios de desarrollo iniciado por el usuario, prefiere un destino de build optimizado aislado:
 `just check /tmp/clojure-arena-sequential-release/js`. Este comando no
 reemplaza la salida observada de `public/js` ni inicia un servicio persistente. La instalación de

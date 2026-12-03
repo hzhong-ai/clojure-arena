@@ -41,7 +41,7 @@ El proyecto se construyó por hitos incrementales, cada uno jugable y verificabl
 
 ## Hito 7: Entrada a la partida, resultados y nuevas partidas
 
-- Con 2–4 jugadores conectados, una cuenta regresiva compartida inicia la partida de contendientes; quienes ingresan después participan como observadores hasta la siguiente ronda.
+- Con 2 a 4 jugadores conectados, una cuenta regresiva compartida inicia la partida de contendientes; quienes ingresan después participan como observadores hasta la siguiente ronda.
 - La desconexión de un contendiente se registra como abandono y puede definir la partida si solo queda un rival con vidas.
 - La partida concluye por último contendiente en pie o al agotarse el reloj, ordenando la clasificación por vidas, menor porcentaje y empate exacto.
 - El HUD muestra la fase, el reloj y el resultado fijado por el servidor antes de volver a espera o iniciar automáticamente una nueva cuenta regresiva si siguen conectados al menos dos jugadores.
