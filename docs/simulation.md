@@ -1,13 +1,12 @@
-# Simulation
+# Simulación
 
-The shared simulation is `src/clojure_arena/game.cljc`. Its functions receive values and return a new world; keyboard, clock, DOM, and Canvas effects belong to `client.cljs`.
+La simulación compartida está en `src/clojure_arena/game.cljc`. Sus funciones reciben valores y devuelven un nuevo mundo; los efectos de teclado, reloj, DOM y Canvas pertenecen a `client.cljs`.
 
-## World and movement
+## Mundo y movimiento
 
-`initial-world` contains one solid, three visible semisolid entries, and four ID-keyed local fixture players.
-Descending players land on semisolid tops and upper endpoint arcs; rising,
-side, and underside movement passes through.
-The main platform entry and first player are:
+`initial-world` contiene una plataforma sólida, tres plataformas semisólidas visibles y cuatro jugadores locales de prueba indexados por ID.
+Los jugadores en descenso aterrizan sobre la parte superior de las semisólidas y sobre los arcos de sus extremos superiores; el movimiento ascendente, lateral e inferior las atraviesa.
+La entrada de la plataforma principal y el primer jugador son:
 
 ```clojure
 {:platforms [{:id :main :type :solid :x 170 :y 280
@@ -22,263 +21,109 @@ The main platform entry and first player are:
                       :accumulated-percentage 0}}}
 ```
 
-The background is `#101010`; the platform is neutral gray and only player bodies and identity swatches are colored. Gravity is `980` units/s² downward. Horizontal intention targets ±220 units/s at up to 880 units/s². Neutral input applies `horizontal-friction` at 1100 units/s² toward zero, without reversing velocity. At the client's 25 ms tick those changes are at most 22 and 27.5 units/s respectively. A locked spawn forces horizontal intention to zero while gravity and collision continue. From rest, ten held-direction ticks reach 220; from 220, neutral braking stops in eight ticks and travels another 19.25 units in free space.
+El fondo es `#101010`; la plataforma es gris neutro y solo los cuerpos de los jugadores y sus muestras de identidad tienen color. La gravedad es de `980` unidades/s² hacia abajo. La intención horizontal apunta a ±220 unidades/s con hasta 880 unidades/s². La entrada neutra aplica `horizontal-friction` a 1100 unidades/s² hacia cero, sin invertir la velocidad. En el tick de 25 ms del cliente, esos cambios son como máximo de 22 y 27.5 unidades/s respectivamente. Un bloqueo inicial fuerza la intención horizontal a cero mientras la gravedad y las colisiones continúan. Desde el reposo, diez ticks manteniendo una dirección alcanzan 220; desde 220, el frenado neutro se detiene en ocho ticks y recorre otras 19.25 unidades en espacio libre.
 
-`step` receives a world, an inputs-by-player map, and `dt` in seconds. For
-example, `{:player-1 {:horizontal 1 :jump? true}}` controls only that ID. It
-reduces over existing players, calling `step-player` once per record with the
-same platforms and dt. Missing or nil input is neutral; unknown IDs never
-create players.
+`step` recibe un mundo, un mapa de entradas por jugador y `dt` en segundos. Por ejemplo, `{:player-1 {:horizontal 1 :jump? true}}` controla solo ese ID. Reduce sobre los jugadores existentes y llama a `step-player` una vez por registro con las mismas plataformas y dt. Una entrada ausente o nil es neutra; los ID desconocidos nunca crean jugadores.
 
-`step-player` receives one player, the platforms,
-`{:horizontal ... :jump? ... :drop? ...}`, and dt. A missing direction defaults
-to zero; missing action flags default to false. Its order is:
+`step-player` recibe un jugador, las plataformas, `{:horizontal ... :jump? ... :drop? ...}` y dt. Una dirección ausente toma cero por defecto; las banderas de acción ausentes toman falso por defecto. Su orden es:
 
-1. Clear a finished or stale drop exception and neutralize horizontal intention while spawn locked. Negative/positive accepted intention remembers left/right facing; neutral preserves it.
-2. Find current support. An unlocked S request on a semisolid records its ID as `:drop-through-platform-id`; this wins over simultaneous W. Otherwise call `apply-jump` before gravity. Ground jumps preserve the air allowance; airborne jumps spend one. Locked or exhausted requests are discarded.
-3. Separate total X into voluntary and received shares. Accelerate/brake the
-   voluntary share, damp received X independently, and recombine. Add `980 × dt`
-   to total vertical velocity. Valid jumps clear received Y.
-4. Call `collide-platforms` and clear the exception again using the resulting position.
+1. Limpiar una excepción para bajar a través finalizada u obsoleta y neutralizar la intención horizontal mientras dure el bloqueo inicial. Una intención aceptada negativa o positiva recuerda la orientación izquierda o derecha; la neutra la conserva.
+2. Buscar el soporte actual. Una solicitud S sin bloqueo inicial sobre una semisólida registra su ID en `:drop-through-platform-id`; esto tiene prioridad sobre una W simultánea. En caso contrario, llamar a `apply-jump` antes de la gravedad. Los saltos desde el suelo conservan la cuota de salto aéreo; los saltos en el aire gastan una. Las solicitudes bloqueadas o sin cuota disponible se descartan.
+3. Separar la componente X total en la parte voluntaria y la recibida. Acelerar o frenar la parte voluntaria, amortiguar la X recibida de forma independiente y recombinarlas. Sumar `980 × dt` a la velocidad vertical total. Los saltos válidos limpian la Y recibida.
+4. Llamar a `collide-platforms` y volver a limpiar la excepción usando la posición resultante.
 
-From a supported center Y of 264, the first launch tick ends at Y = 254.1125 with vy = −395.5. Holding W does not change jump height. Each fresh W press is one request. A grounded jump and the single allowed air jump both replace vertical velocity with -420 before gravity is added.
+Desde un centro apoyado en Y = 264, el primer tick de despegue termina en Y = 254.1125 con vy = −395.5. Mantener W no cambia la altura del salto. Cada pulsación nueva de W cuenta como una solicitud. Tanto un salto desde el suelo como el único salto aéreo permitido reemplazan la velocidad vertical por -420 antes de sumar la gravedad.
 
-## Support, spawn, and allowance
+## Soporte, aparición y cuota de salto
 
-`grounded?` is true when vertical velocity is zero, the circle center lies within the platform's horizontal span, and its feet meet the top within `contact-epsilon`. `supporting-platform` receives the platform vector and returns the supporting entry, otherwise `nil`. It excludes the active drop exception and breaks coincident support ties by stable ID.
+`grounded?` es verdadero cuando la velocidad vertical es cero, el centro del círculo queda dentro del rango horizontal de la plataforma y sus pies coinciden con la parte superior dentro de `contact-epsilon`. `supporting-platform` recibe el vector de plataformas y devuelve la entrada de soporte, o `nil` en caso contrario. Excluye la excepción activa para bajar a través y desempata soportes coincidentes mediante ID estable.
 
-The initial player falls with controls locked. A resolved supported top landing sets `:spawn-locked?` to false and restores `:air-jumps-left` to one. Side, underside, and corner contacts do neither. A ground jump preserves the allowance; walking off an edge also preserves it. An accepted air jump reduces it to zero, and a later supported landing restores it. `apply-jump` checks support at the start of the tick, so an action rejected during the landing tick is not buffered for after landing.
+El jugador inicial cae con los controles bloqueados. Un aterrizaje sobre una plataforma resuelto establece `:spawn-locked?` en falso y restaura `:air-jumps-left` a uno. Los contactos laterales, inferiores y de esquina no hacen ni lo uno ni lo otro. Un salto desde el suelo conserva la cuota; caminar más allá de un extremo también la conserva. Un salto aéreo aceptado la reduce a cero, y un aterrizaje sobre una plataforma posterior la restaura. `apply-jump` comprueba el soporte al inicio del tick, por lo que una acción rechazada durante el tick de aterrizaje no queda en cola para después de aterrizar.
 
-## Contact and integration
+## Contacto e integración
 
-`move-player` advances the circle center using velocity and seconds. `supported-travel-time` bounds motion along a supported top and lets gravity begin after leaving an edge. `earliest-contact` chooses the earliest contact across eligible platform surfaces, using stable ID order for exact time ties. `platform-contact` checks overlap and swept contact against each rectangle's faces and rounded corners; `resolve-contact` removes inward total normal velocity and projects the retained
-received vector with the same contact normal. `collide-platforms-with-segments` allows up to four contacts per tick, uses a `1e-9` tolerance, and returns `{:player ... :segments [...]}` where `:segments` holds the transient collision-resolved piecewise `[0, 1]` movement segments (never persisted in world snapshots) so grenades sweep against actual deflected paths; `collide-platforms` returns the resolved player alone.
+`move-player` avanza el centro del círculo usando velocidad y segundos. `supported-travel-time` acota el desplazamiento a lo largo de una parte superior con soporte y deja que la gravedad comience después de salir de un extremo. `earliest-contact` elige el contacto más temprano entre las superficies de plataforma elegibles y usa el orden estable de ID para empates exactos de tiempo. `platform-contact` comprueba solapamientos y contactos en su trayectoria contra las caras y esquinas redondeadas de cada rectángulo; `resolve-contact` elimina la velocidad normal total hacia adentro y proyecta el vector recibido retenido con la misma normal de contacto. `collide-platforms-with-segments` permite hasta cuatro contactos por tick, usa una tolerancia de `1e-9` y devuelve `{:player ... :segments [...]}` donde `:segments` contiene los segmentos transitorios de movimiento por tramos en `[0, 1]` resueltos tras colisiones (nunca persistidos en las instantáneas de estado del mundo) para que las granadas comprueben su trayectoria contra los recorridos realmente desviados; `collide-platforms` devuelve solo el jugador resuelto.
 
-The world contains the main solid plus three neutral outlined semisolids; constructed solid collections share the same four-contact budget. Any solid or semisolid flat top supports jumping. See [Architecture](architecture.md) for ownership and [Simulation verification](simulation-verification.md) for checks.
+El mundo contiene la plataforma sólida principal más tres semisólidas con contorno neutro; las colecciones de sólidas construidas comparten el mismo presupuesto de cuatro contactos. Cualquier parte superior plana sólida o semisólida permite saltar. Véase [Arquitectura](architecture.md) para la distribución de responsabilidades y [Verificación de la simulación](simulation-verification.md) para las comprobaciones.
 
-## Platform presentation
+## Presentación de plataformas
 
-The left and right outlines are at (200, 210) and (480, 210), each 120 × 8.
-The upper outline is at (340, 130), also 120 × 8. `draw-platform` uses
-`fillRect` for solids and `strokeRect` for semisolids; type is conveyed by
-shape treatment with neutral colors.
+Los contornos izquierdo y derecho están en (200, 210) y (480, 210), cada uno de 120 × 8. El contorno superior está en (340, 130), también de 120 × 8. `draw-platform` usa `fillRect` para sólidas y `strokeRect` para semisólidas; el tipo se comunica mediante el tratamiento de la forma con colores neutros.
 
-## Semisolid contacts
+## Contactos en plataformas semisólidas
 
-`semisolid-contact` accepts only descending top or upper-corner sweeps.
-`semisolid-corner-overlap` corrects upper endpoint penetration while moving
-around an edge. There are no semisolid side walls or underside contacts.
-Support uses the circle center inside the flat span; corner-only contact
-retains the spawn lock and spent air jump. Supported travel ends at the
-center endpoint, then remaining falling time follows the rounded boundary.
+`semisolid-contact` acepta únicamente trayectorias descendentes sobre la parte superior o las esquinas superiores. `semisolid-corner-overlap` corrige la penetración en los extremos superiores al moverse alrededor de un extremo. No existen paredes laterales ni contactos inferiores en las semisólidas. El soporte requiere que el centro del círculo esté dentro del tramo plano; el contacto solo de esquina mantiene el bloqueo inicial y el salto aéreo gastado. El desplazamiento con soporte termina en el extremo del centro, y el tiempo restante de caída sigue el contorno redondeado.
 
-## Drop-through and input lifetime
+## Bajar a través y ciclo de vida de la entrada
 
-S captures a separate `:drop?` request with the same fresh-press lifetime as W.
-`read-inputs` preserves both flags; `consume-inputs!` clears both action pulses
-and retains held A/D. Blur, stop, and restart clear all input. Holding S does
-not drop again after landing on another platform; a fresh press is required.
+S captura una solicitud `:drop?` independiente con el mismo ciclo de vida de pulsación nueva que W. `read-inputs` conserva ambas banderas; `consume-inputs!` limpia ambos pulsos de acción y conserva A/D mantenidas. Perder el foco, detener y reiniciar limpian toda la entrada. Mantener S no vuelve a bajar a través tras aterrizar en otra plataforma; se requiere una pulsación nueva.
 
-A drop is eligible only while unlocked and supported by a semisolid flat top.
-Solid, airborne, locked, and corner-only requests do not create an exception.
-An accepted drop applies ordinary gravity with no teleport or extra impulse;
-the first neutral 25 ms tick lowers the center by 0.6125 and adds vy = 24.5.
-It preserves the air jump. Other platforms retain their normal collision rules.
+Bajar a través solo es elegible sin bloqueo inicial y con soporte en la parte superior plana de una semisólida. Las solicitudes en sólida, en el aire, con bloqueo inicial o solo en esquina no crean una excepción. Una bajada aceptada aplica la gravedad ordinaria sin teletransporte ni impulso adicional; el primer tick neutro de 25 ms desciende el centro en 0.6125 y suma vy = 24.5. Conserva el salto aéreo. Las demás plataformas mantienen sus reglas normales de colisión.
 
-`drop-through-platform?` checks the player's stored ID against each semisolid.
-`clear-drop-through` clears that ID when the whole circle is below the bottom
-(`y - radius >= platform-y + height`), feet return above the top with the
-1e-9 tolerance, or the platform is missing or no longer semisolid. Cleanup runs
-before and after movement. An air jump during partial traversal can rise back
-above the top, clear the exception, and land on the same platform again.
+`drop-through-platform?` comprueba el ID almacenado del jugador frente a cada semisólida. `clear-drop-through` limpia ese ID cuando todo el círculo queda debajo de la base (`y - radius >= platform-y + height`), cuando los pies vuelven por encima de la parte superior con la tolerancia de 1e-9, o cuando la plataforma desaparece o deja de ser semisólida. La limpieza se ejecuta antes y después del movimiento. Un salto aéreo durante un cruce parcial puede volver a elevarse por encima de la parte superior, limpiar la excepción y aterrizar de nuevo sobre la misma plataforma.
 
-## Player records
+## Registros de jugador
 
-`make-player(color, x, y)` creates a plain immutable record with zero velocity,
-radius 16, locked spawn controls, one air jump, no drop exception, and right facing.
-`local-player-fixtures` supplies cyan at (400, 160), crimson at (260, 160),
-amber at (540, 160), and green at (350, 160). IDs are map keys, independent
-of color. `draw-world` draws each value from `:players` without changing it.
-`step` advances all four records independently. The browser wraps each consumed
-input in `{local-player-id inputs}`, where `local-player-id` is `:player-1`.
-The other three records receive neutral input and still fall, land, and brake.
-Locomotion reads no other player record, so map iteration order cannot change the
-result. Locks, air jumps, and drop exceptions remain local to each record.
+`make-player(color, x, y)` crea un registro inmutable plano con velocidad cero, radio 16, controles con bloqueo inicial, un salto aéreo, sin excepción para bajar a través y orientación a la derecha. `local-player-fixtures` aporta cian en (400, 160), carmesí en (260, 160), ámbar en (540, 160) y verde en (350, 160). Los ID son claves del mapa, independientes del color. `draw-world` dibuja cada valor de `:players` sin modificarlo. `step` hace avanzar los cuatro registros de forma independiente. El navegador envuelve cada entrada consumida en `{local-player-id inputs}`, donde `local-player-id` es `:player-1`. Los otros tres registros reciben entrada neutra y siguen cayendo, aterrizando y frenando. La locomoción no lee ningún otro registro de jugador, por lo que el orden de iteración del mapa no puede cambiar el resultado. Los bloqueos, los saltos aéreos y las excepciones para bajar a través permanecen locales a cada registro.
 
-## Remembered facing
+## Orientación recordada
 
-Each record owns `:facing`, initially `:right`. In `step-player`, spawn locking
-neutralizes horizontal input before a negative or positive intention records
-`:left` or `:right`. This happens before acceleration: requesting left while
-vx is still positive immediately faces left. Neutral input, both held keys,
-blur, friction, gravity, jumps, drops, contact, and velocity-only changes retain
-the previous facing. A direction rejected during the first landing tick takes
-effect only if still held on the following tick.
+Cada registro posee `:facing`, inicialmente `:right`. En `step-player`, el bloqueo inicial neutraliza la entrada horizontal antes de que una intención negativa o positiva registre `:left` o `:right`. Esto ocurre antes de la aceleración: solicitar izquierda mientras vx sigue siendo positiva orienta de inmediato a la izquierda. La entrada neutra, mantener ambas teclas, perder el foco, la fricción, la gravedad, los saltos, bajar a través, el contacto y los cambios solo de velocidad conservan la orientación anterior. Una dirección rechazada durante el primer tick de aterrizaje surte efecto únicamente si sigue mantenida en el tick siguiente.
 
-`draw-player` draws a neutral `#f2f2f2` dot of radius 3 at half the body radius
-left or right of its center. It reads facing rather than inferring it from vx.
-Only player bodies and their identity swatches use hue.
+`draw-player` dibuja un punto neutro `#f2f2f2` de radio 3 a medio radio del cuerpo a la izquierda o a la derecha de su centro. Lee la orientación en lugar de inferirla a partir de vx. Solo los cuerpos de los jugadores y sus muestras de identidad usan tono de color.
 
-## Primary-pointer intention
+## Intención del puntero principal
 
-The arena canvas alone listens for `pointerdown` with button 0. A press stores
-`:attack?` in `pending-attack`; reads preserve it and the next fixed tick consumes
-it alongside W/S. Multiple presses before a tick coalesce. A held pointer does
-not repeat. Blur, stop, and restart discard pending attacks; replacing the canvas
-removes its old listener. The next tick may accept it through `step-melee`; target selection, percentage,
-and received impulses remain simulation decisions.
+Únicamente el Canvas de la arena escucha `pointerdown` con botón 0. Una pulsación almacena `:attack?` en `pending-attack`; las lecturas lo conservan y el siguiente tick fijo lo consume junto con W/S. Múltiples pulsaciones antes de un tick se fusionan. Mantener el puntero no repite la acción. Perder el foco, detener y reiniciar descartan los ataques pendientes; reemplazar el Canvas elimina su manejador de eventos anterior. El siguiente tick puede aceptarlo mediante `step-melee`; la selección de objetivos, el porcentaje y los impulsos recibidos siguen siendo decisiones de la simulación.
 
-After every player finishes movement, `step` selects targets for new accepted
-strikes from that shared result and calls `apply-melee-hits` once. Percentage
-and summed impulses use the final target percentage. See [Local combat](combat.md)
-for cooldowns, exactly-once resolution, and retained motion.
+Después de que cada jugador termina su movimiento, `step` selecciona objetivos para los nuevos golpes aceptados a partir de ese resultado compartido y llama a `apply-melee-hits` una vez. El porcentaje y los impulsos sumados usan el porcentaje final del objetivo. Véase [Combate local](combat.md) para enfriamientos, resolución exactamente una vez y movimiento retenido.
 
-## Blast bounds
+## Límites de salida
 
-The world stores `:blast-bounds {:left -80 :right 880 :top -160 :bottom 560}`.
-`outside-arena?` is a pure whole-circle query: exact touch or partial crossing
-is not an exit. The circle must be strictly beyond one limit. The visible
-800 × 480 canvas is not the loss boundary. Bounds are validated world data in
-snapshots, independent of platform geometry; the query itself never changes players or consumes opportunities.
+El mundo almacena `:blast-bounds {:left -80 :right 880 :top -160 :bottom 560}`. `outside-arena?` es una consulta pura de círculo completo: el toque exacto o el cruce parcial no constituyen una salida. El círculo debe quedar estrictamente más allá de algún límite. El canvas visible de 800 × 480 no es el límite de pérdida. Los límites son datos validados del mundo en las instantáneas de estado, independientes de la geometría de las plataformas; la consulta en sí nunca modifica jugadores ni consume oportunidades.
 
-## Player opportunities
+## Oportunidades del jugador
 
-`make-player` initializes `:stocks 3` and `:lifecycle :active`. Stocks are
-remaining opportunities, independent of percentage and motion. Snapshots
-allow active/respawning bodies with 1–3 integer stocks and eliminated records
-with 0. Match admission adds waiting records with zero stocks and timers.
-Only running roster players enter the connected gameplay simulation; the
-stock-loss transition below controls participation within it.
+`make-player` inicializa `:stocks 3` y `:lifecycle :active`. Las vidas son las oportunidades restantes, independientes del porcentaje y del movimiento. Las instantáneas de estado admiten cuerpos activos o reapareciendo con 1–3 vidas enteras y registros eliminados con 0. La admisión a una partida agrega registros en espera con cero vidas y sin temporizadores. Solo los jugadores de la lista de contendientes en curso entran en la simulación conectada; la transición por pérdida de vida que sigue controla la participación dentro de ella.
 
-## One stock per exit
+## Una vida por salida
 
-The tick moves active bodies, then `resolve-ring-out` checks each result before
-melee targeting. An exit decrements once, freezes motion, clears drop/cooldown
-and pending hit effects, and enters respawning or eliminated. Percentage stays
-visible until a fresh life replaces it. Inactive records neither move nor hit
-nor receive hits. Drawing omits their bodies; connection identity and input
-ownership remain. Room ticks consume inactive action pulses normally, retaining
-only the latest direction. Surviving bodies return through the stored-spawn factory at delay expiry.
+El tick mueve los cuerpos activos y luego `resolve-ring-out` comprueba cada resultado antes de la selección de objetivos cuerpo a cuerpo. Una salida descuenta una sola vez, congela el movimiento, limpia la bajada, el enfriamiento y los efectos de golpe pendientes, y pasa a estado de reaparición o eliminación. El porcentaje permanece visible hasta que una vida nueva lo reemplaza. Los registros inactivos no se mueven, no golpean ni reciben golpes. El dibujado omite sus cuerpos; se conservan la identidad de conexión y la titularidad de la entrada. Los ticks de sala consumen con normalidad los pulsos de acción inactivos y conservan solo la última dirección. Los cuerpos supervivientes regresan mediante la fábrica con punto de reaparición guardado al vencer el tiempo de espera.
 
-## Opportunity panel
+## Panel de oportunidades
 
-Canvas draws only active bodies. The panel retains every connected identity
-with color swatch, percentage, remaining opportunities and Spanish lifecycle
-label. Inactive players still receive snapshots under their assigned ID;
-stock loss does not disconnect them. Rendering is read-only and removes a row
-only when its player leaves the world.
+El Canvas dibuja solo los cuerpos activos. El panel conserva cada identidad conectada con su muestra de color, porcentaje, oportunidades restantes y etiqueta de ciclo de vida en español. Los jugadores inactivos siguen recibiendo instantáneas de estado bajo su ID asignado; perder vidas no los desconecta. El renderizado es de solo lectura y elimina una fila únicamente cuando su jugador abandona el mundo.
 
-## Respawn delay
+## Espera de reaparición
 
-A surviving ring-out installs a full `:respawn-seconds-left 3`; that loss tick
-does not reduce it. Only later inactive ticks subtract dt. The shared epsilon
-clamps tiny residuals to zero, reaching readiness on the 120th later 25 ms tick.
-Eliminated players have no timer. Snapshots validate finite values from 0 to 3;
-the panel rounds up simulation-owned seconds and never measures wall time.
-At expiry, rebuild a fresh body without moving it again on the return tick.
+Una caída fuera de límites con vidas restantes instala un `:respawn-seconds-left 3` completo; ese tick de pérdida no lo reduce. Solo los ticks inactivos posteriores restan dt. El épsilon compartido ajusta los residuos diminutos a cero y alcanza la disponibilidad en el 120.º tick posterior de 25 ms. Los jugadores eliminados no tienen temporizador. Las instantáneas de estado validan valores finitos de 0 a 3; el panel redondea hacia arriba los segundos propiedad de la simulación y nunca mide tiempo de reloj real. Al vencer, se reconstruye un cuerpo nuevo sin volver a moverlo en el tick de regreso.
 
-## Fresh-body return
+## Regreso con cuerpo nuevo
 
-The factory stores `:spawn-x/:spawn-y`. On delay expiry, `step-respawn` rebuilds
-through that factory, preserving only the outer player ID, color and remaining
-stocks. Percentage, total/received motion, facing, jumps, drop exception,
-cooldown, sequences and targets reset. Controls stay locked until supported
-landing. The return branch ignores actions and performs no physics; later
-ticks resume ordinary falling. Inactive action pulses are consumed by room
-and local input clocks, so no old jump/attack can replay after landing.
+La fábrica almacena `:spawn-x/:spawn-y`. Al vencer el tiempo de espera, `step-respawn` reconstruye mediante esa fábrica y conserva únicamente el ID externo del jugador, el color y las vidas restantes. Se reinician el porcentaje, el movimiento total y recibido, la orientación, los saltos, la excepción para bajar a través, el enfriamiento, las secuencias y los objetivos. Los controles permanecen bloqueados hasta un aterrizaje sobre una plataforma. La rama de regreso ignora las acciones y no ejecuta física; los ticks posteriores reanudan la caída ordinaria. Los pulsos de acción inactivos son consumidos por los relojes de entrada de la sala y locales, de modo que ningún salto o ataque previo puede reproducirse tras aterrizar.
 
+## Protección contra golpes entrantes
 
-## Incoming-hit protection
+Las nuevas admisiones ordinarias comienzan sin protección. `grant-spawn-protection` devuelve un nuevo jugador activo con `:protection-seconds-left 2`; los valores inactivos no cambian. La reaparición otorga la duración completa en el tick de regreso. Solo los ticks activos posteriores la consumen, antes del movimiento, la caída fuera de límites y la selección de objetivos cuerpo a cuerpo. Al llegar a cero, los golpes de ese tick ya pueden aplicarse. Un golpe rechazado por protección igualmente se consume; la protección no pospone impactos ni impide caídas fuera de límites. El inicio de la partida también otorga dos segundos completos a cada participante recién reconstruido sin consumirlos en su tick de inicio.
 
-New ordinary admissions start with no protection. `grant-spawn-protection`
-returns a new active player with `:protection-seconds-left 2`; inactive values
-are unchanged. Respawn grants the full duration on the return tick. Only later
-active ticks consume it, before motion/ring-out and melee targeting. At zero,
-that tick's hits can apply. A protection-rejected strike is still consumed;
-protection does not defer impacts or prevent ring-outs. Match start also grants
-two full seconds to each freshly rebuilt entrant without consuming them on its
-start tick.
-
-Canvas adds a neutral white ring around a protected body and the panel adds
-«Protegido N s» with rounded-up simulation time. Both disappear at zero. Body
-colors remain reserved for identity; stocks, lifecycle and protection are
-separate fields. At zero stocks a player remains connected and eliminated;
-the match layer captures victory or time-limit results and later rebuilds current
-connections for a rematch. The offline sandbox keeps its simpler match-free world.
+El Canvas añade un anillo blanco neutro alrededor de un cuerpo protegido y el panel añade «Protegido N s» con tiempo de simulación redondeado hacia arriba. Ambos desaparecen al llegar a cero. Los colores de los cuerpos siguen reservados para la identidad; las vidas, el ciclo de vida y la protección son campos separados. Con cero vidas el jugador permanece conectado y eliminado; la capa de partida registra la victoria o los resultados por límite de tiempo y más adelante reconstruye las conexiones actuales para una revancha. El modo sin conexión conserva su mundo más simple sin partidas.
 
 ## Dash
 
-A fresh Shift press (`:dash? true`) starts a dash for an active, unlocked body
-whose `:dash-cooldown-left` is zero. Each tick resolves at most one locomotion
-action in the order supported S drop, eligible W jump, then dash; an ineligible
-drop (midair or on a solid top) or jump (no air jump left) does not block it.
-Activation locks facing, sets `:dash-ticks-left 8` and `:dash-cooldown-left 2.5`.
+Una pulsación nueva de Shift (`:dash? true`) inicia un Dash para un cuerpo activo y sin bloqueo inicial cuyo `:dash-cooldown-left` sea cero. Cada tick resuelve como máximo una acción de locomoción en el orden bajar a través con S con soporte, salto elegible con W y luego Dash; una bajada no elegible (en el aire o sobre una plataforma sólida) o un salto no elegible (sin salto aéreo restante) no lo bloquean. La activación fija la orientación y establece `:dash-ticks-left 8` y `:dash-cooldown-left 2.5`.
 
-`step-player` decrements both values at the start of every later active tick,
-before reading requests, so the activation tick never consumes cooldown and the
-2.5 s wait spans exactly 100 ticks. The integer tick counter keeps the 8-tick
-movement and immunity boundary exact. While it is positive, voluntary X is
-replaced by `400 * facing` (80 px over 8 ticks at neutral received X), and
-steering, jumps, drops, attacks and further dash requests are ignored, including
-an attack sent on the activation tick. Received X still decays separately;
-vertical velocity, gravity and the air-jump allowance are untouched, so air
-dashes are allowed.
+`step-player` decrementa ambos valores al inicio de cada tick activo posterior, antes de leer solicitudes, por lo que el tick de activación nunca consume enfriamiento y los 2.5 s de espera abarcan exactamente 100 ticks. El contador entero de ticks mantiene exacto el límite de 8 ticks de movimiento e inmunidad. Mientras es positivo, la X voluntaria se reemplaza por `400 * facing` (80 px durante 8 ticks con X recibida neutra), y se ignoran la dirección, los saltos, las bajadas, los ataques y nuevas solicitudes de Dash, incluido un ataque enviado en el tick de activación. La X recibida sigue decayendo por separado; la velocidad vertical, la gravedad y la cuota de salto aéreo no se alteran, por lo que se permite usar Dash en el aire.
 
-`collide-platforms` receives the dash direction. A solid contact whose normal
-opposes it sets `:dash-stopped? true` and consumes the rest of that tick's
-travel; later dash ticks use zero voluntary X until the original deadline, so
-an early stop never shortens the input lock or immunity. Flat tops, forward
-corner corrections and one-way semisolid rules do not stop travel. On the tick
-after the dash, only voluntary X is clamped to 220 before ordinary acceleration
-or friction. A ring-out clears the active dash. The cooldown belongs to the
-physical body, so a respawn starts with a ready dash.
-The local sandbox steps the same rules on every local tick.
+`collide-platforms` recibe la dirección del Dash. Un contacto con una sólida cuya normal se oponga a esa dirección establece `:dash-stopped? true` y consume el resto del recorrido de ese tick; los ticks de Dash posteriores usan X voluntaria cero hasta el plazo original, de modo que una detención temprana nunca acorta el bloqueo de entrada ni la inmunidad. Las partes superiores planas, las correcciones de esquina hacia adelante y las reglas unidireccionales de semisólidas no detienen el recorrido. En el tick posterior al Dash, solo la X voluntaria se acota a 220 antes de la aceleración o la fricción ordinarias. Una caída fuera de límites limpia el Dash activo. El enfriamiento pertenece al cuerpo físico, por lo que una reaparición comienza con el Dash listo. El modo sin conexión aplica las mismas reglas en cada tick local.
 
-Canvas draws two short neutral streaks behind a dashing body, and each panel row
-shows «Dash listo», «Dash activo» or «Dash en N s» with rounded-up seconds.
+El Canvas dibuja dos trazos neutros cortos detrás de un cuerpo en Dash, y cada fila del panel muestra «Dash listo», «Dash activo» o «Dash en N s» con segundos redondeados hacia arriba.
 
-## Main-platform ledge capture and hang
+## Captura y colgado en el borde de la plataforma principal
 
-`src/clojure_arena/ledge.cljc` models capture and hanging on the two upper
-corners of `:main`, `(170, 280)` and `(630, 280)` (no semisolid or underside
-grabs). Capture requires an active, unlocked body (`not :spawn-locked?`),
-nonascending motion (`vy >= 0`), `:ledge-grab-available? true`, no active dash,
-no Nova windup (including its detonation tick), no drop-through exception, and
-neutral or toward-platform horizontal input (holding away prevents capture).
-Nonascending motion is checked both on the final body and on each candidate
-segment (`y1 >= y0`), so a rising body deflected by a contact cannot grab.
+`src/clojure_arena/ledge.cljc` modela la captura y la acción de colgar en las dos esquinas superiores de `:main`, `(170, 280)` y `(630, 280)` (sin agarres en semisólidas ni en la parte inferior). La captura requiere un cuerpo activo y sin bloqueo inicial (`not :spawn-locked?`), movimiento no ascendente (`vy >= 0`), `:ledge-grab-available? true`, ningún Dash activo, ninguna preparación de Nova (incluido su tick de detonación), ninguna excepción para bajar a través y entrada horizontal neutra o hacia la plataforma (mantener hacia afuera impide la captura). El movimiento no ascendente se comprueba tanto en el cuerpo final como en cada segmento candidato (`y1 >= y0`), de modo que un cuerpo en ascenso desviado por un contacto no pueda agarrarse.
 
-`ledge/sweep-capture` evaluates the collision-resolved outside trajectory
-`:segments` from `collide-platforms-with-segments` before ring-out checks,
-requiring center-to-corner distance `<= 32` px, `top <= y <= top + 32`, and
-`x <= left - radius` / `x >= right + radius`. The earliest eligible capture
-truncates remaining travel, anchors at `(154, 296)` (left) or `(646, 296)`
-(right), clears velocity and received motion, sets `:ledge-side`,
-`:ledge-hang-ticks-left 40`, and `:ledge-grab-available? false`, and suspends
-gravity.
+`ledge/sweep-capture` evalúa los `:segments` exteriores resueltos tras colisiones provenientes de `collide-platforms-with-segments` antes de las comprobaciones de caída fuera de límites, exigiendo distancia de centro a esquina `<= 32` px, `top <= y <= top + 32` y `x <= left - radius` / `x >= right + radius`. La captura elegible más temprana trunca el recorrido restante, ancla el cuerpo en `(154, 296)` (izquierda) o `(646, 296)` (derecha), limpia la velocidad y el movimiento recibido, establece `:ledge-side`, `:ledge-hang-ticks-left 40` y `:ledge-grab-available? false`, y suspende la gravedad.
 
-While hanging, melee and new abilities are rejected, existing timers and
-attribution history continue, and no immunity, healing, or air jump is granted.
-Hanging expires after `40` later ticks, releasing from the anchor with
-`vy = 0` and resuming gravity. Fresh `S` (priority over `W`) or held movement
-away releases a hanging body from the anchor with `vy = 0` and resumes gravity,
-taking the first slot of the locomotion order (ledge release/climb, `S` drop,
-`W` jump, dash). Every release (expiry, `S`, held away, or climb cancel) then
-runs one tick of normal physics: accepted horizontal intention updates facing
-and accelerates from rest.
+Mientras está colgado, se rechazan los ataques cuerpo a cuerpo y las nuevas habilidades, continúan los temporizadores existentes y el historial de atribución, y no se otorga inmunidad, curación ni salto aéreo. La permanencia colgado expira tras `40` ticks posteriores, liberando al cuerpo desde el anclaje con `vy = 0` y reanudando la gravedad. Una pulsación nueva de `S` (con prioridad sobre `W`) o mantener el movimiento hacia afuera libera a un cuerpo colgado desde el anclaje con `vy = 0` y reanuda la gravedad, ocupando el primer lugar en el orden de locomoción (soltar/subir desde borde, bajar a través con `S`, salto con `W`, Dash). Cada liberación (por expiración, `S`, mantener hacia afuera o cancelación al subir) ejecuta entonces un tick de física normal: la intención horizontal aceptada actualiza la orientación y acelera desde el reposo.
 
-Fresh `W` while hanging enters climbing at the anchor and starts a `0.20` s
-(`8` later ticks) two-stage climb (`0.10` s
-up outside the side, `0.10` s across at supported-top height) finishing at
-`(186, 264)` or `(614, 264)` only when `ledge/climb-path-clear?` confirms both
-path and destination are clear of `:solid` obstacles (blocked climbs keep
-hanging on their original hang deadline, whereas a started climb finishes even
-if the hang deadline would have expired mid-climb). Completion acts as a real
-supported top landing, restoring `:air-jumps-left 1` and
-`:ledge-grab-available? true`. During a climb, `S` or held away cancels before
-advancing that tick's step, releasing from the current position without snapping
-back, clearing voluntary motion, and resuming normal physics. Climbing rejects
-melee and new abilities and remains vulnerable; an unblocked hit releases hang
-or climb and applies normal percentage/impulse, whereas a `Q`-blocked impulse
-retains the ledge state. Only a supported top landing, respawn, or ring-out
-restores `:ledge-grab-available? true`; match finish clears active ledge state.
+Una pulsación nueva de `W` mientras está colgado inicia desde el anclaje una subida de `0.20` s en dos etapas (`8` ticks posteriores: `0.10` s subiendo por fuera del lateral y `0.10` s cruzando a la altura de la parte superior con soporte) que termina en `(186, 264)` o `(614, 264)` únicamente cuando `ledge/climb-path-clear?` confirma que tanto el recorrido como el destino están libres de obstáculos `:solid` (los intentos de subir bloqueados mantienen al jugador colgado con su plazo original, mientras que una subida iniciada finaliza incluso si el plazo de colgado hubiera expirado a mitad de la subida). Completarla actúa como un aterrizaje sobre una plataforma real, restaurando `:air-jumps-left 1` y `:ledge-grab-available? true`. Durante la subida, `S` o mantener hacia afuera cancelan antes de avanzar el paso de ese tick, liberando desde la posición actual sin devolverlo al anclaje, limpiando el movimiento voluntario y reanudando la física normal. Subir rechaza el cuerpo a cuerpo y las nuevas habilidades y permanece vulnerable; un golpe no bloqueado libera el estado de colgado o de subida y aplica porcentaje e impulso normales, mientras que un impulso bloqueado por `Q` conserva el estado del borde. Solo un aterrizaje sobre una plataforma, una reaparición o una caída fuera de límites restauran `:ledge-grab-available? true`; el fin de la partida limpia cualquier estado activo de borde.

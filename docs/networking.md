@@ -1,235 +1,264 @@
-# Networking
+# Redes
 
-## HTTP ownership
+## Propiedad de HTTP
 
-`server.clj` starts http-kit with Ring file/content-type/HEAD middleware.
-`make-handler` serves only the selected public directory, routes `GET /health`
-to UTF-8 `ok`, and returns 404 for missing files and unsupported routes.
-`parse-options` validates a nonblank host and a CLI port in 1–65535. The
-programmatic `start!` accepts port 0 for isolated ephemeral tests; `stop!` waits
-for shutdown so the same port can be rebound.
+`server.clj` inicia http-kit con middleware Ring de archivos, tipo de contenido y
+HEAD. `make-handler` sirve solo el directorio público seleccionado, enruta
+`GET /health` a `ok` en UTF-8 y devuelve 404 para archivos inexistentes y rutas no
+soportadas. `parse-options` valida un host no vacío y un puerto CLI en 1–65535. El
+`start!` programático acepta el puerto 0 para pruebas efímeras aisladas; `stop!`
+espera al apagado para que el mismo puerto pueda volver a enlazarse.
 
-Use [Development](development.md#run-the-shared-arena) for build, server,
-watcher and Tailscale commands. A healthy `/health` does not establish that
-`/js/main.js` exists, that a browser started, or that gameplay is connected.
-A same-host request does not prove remote access.
+Usa [Desarrollo](development.md#ejecutar-la-arena-compartida) para los comandos de
+compilación, servidor, observador de cambios y Tailscale. Un `/health` saludable
+no garantiza que `/js/main.js` exista, que un navegador haya iniciado ni que el
+juego esté conectado. Una solicitud desde el mismo host no demuestra acceso remoto.
 
-The JVM runner discovers `.clj`/`.cljc` test namespaces, uses bounded HTTP waits
-and isolated temporary public roots, and shuts down agents on completion.
-Node client tests remain `just test`. The WebSocket contract below carries diagnostics and authoritative gameplay.
+El ejecutor JVM descubre espacios de nombres de prueba `.clj`/`.cljc`, usa esperas
+HTTP acotadas y raíces públicas temporales aisladas, y apaga los agentes al
+terminar. Las pruebas de cliente en Node siguen ejecutándose con `just test`. El
+contrato WebSocket descrito abajo transporta diagnósticos y juego autoritativo.
 
-## EDN WebSocket boundary
+## Límite WebSocket EDN
 
-`GET /ws` upgrades a WebSocket or returns 426. The server sends `{:type :ready}`;
-the client sends exact `{:type :ping}` and receives `{:type :pong}`. Decode
-exactly one EDN value using the EDN reader, with no evaluation. Errors are exact
-`{:type :error :code ...}` maps: `:invalid-edn` for decoding/multiple values,
-`:invalid-message` for malformed shapes or binary frames, `:unsupported-type`
-for unimplemented keyword message types. Internal join/tick/leave are not wire
-commands. A rejected message does not poison the next valid frame.
+`GET /ws` actualiza a WebSocket o devuelve 426. El servidor envía `{:type :ready}`;
+el cliente envía exactamente `{:type :ping}` y recibe `{:type :pong}`. Se decodifica
+exactamente un valor EDN usando el lector EDN, sin evaluación. Los errores son mapas
+exactos `{:type :error :code ...}`: `:invalid-edn` por fallos de decodificación o
+múltiples valores, `:invalid-message` por formas mal construidas o tramas binarias,
+y `:unsupported-type` por tipos de mensaje keyword no implementados. Las acciones
+internas de ingreso, tick y salida no son comandos del contrato de mensajes. Un
+mensaje rechazado no afecta la siguiente trama válida.
 
-`transport/websocket-url` derives `/ws` from the page origin, changing HTTP to
-WS and HTTPS to WSS. An HTTP(S) `server` query parameter selects another origin.
-The [watched-development instructions](development.md#watch-while-using-the-game-server)
-select the gameplay server while the watcher serves assets separately. The
-watcher has no gameplay WebSocket; without the server query, it falls back locally.
+`transport/websocket-url` deriva `/ws` a partir del origen de la página, cambiando
+HTTP a WS y HTTPS a WSS. Un parámetro de consulta HTTP(S) `server` selecciona otro
+origen. Las [instrucciones de desarrollo con el servidor de juego](development.md#desarrollo-con-el-servidor-de-juego)
+seleccionan el servidor de juego mientras el observador de cambios sirve los
+recursos por separado. El observador de cambios no tiene WebSocket de juego; sin el
+parámetro `server`, recurre al modo local.
 
-`init` starts transport; `stop!` detaches callbacks and closes its owned socket.
-Callbacks check their socket identity. Failure keeps the local fighting sandbox
-playable. There is no automatic reconnect. An admitted OPEN connection now uses the server clock; snapshots provide shared rendering.
+`init` inicia el transporte; `stop!` desconecta los callbacks y cierra su socket
+propio. Los callbacks verifican la identidad de su socket. Ante un fallo, el modo
+de combate local sigue siendo jugable. No existe reconexión automática. Una conexión
+OPEN admitida pasa a usar el reloj del servidor; las instantáneas proporcionan el
+renderizado compartido.
 
-## Serialized admission
+## Admisión serializada
 
-`room/initial-room` contains private `:members` and `:next-player-number`.
-`apply-room-message` accepts trusted exact join/input/tick/leave maps.
-A join is `{:type :join :connection-token ...}`. Its pure result is an envelope `{:room next-room :effects [...]}`.
-A free palette keyword is allocated with monotonic `:player-N` identity; the
-fifth connection receives exact `{:type :room-full}` without changing the room.
-A duplicate token keeps its original identity and emits that captured reply.
+`room/initial-room` contiene los campos privados `:members` y `:next-player-number`.
+`apply-room-message` acepta mapas confiables exactos de join, input, tick y leave.
+Un ingreso es `{:type :join :connection-token ...}`. Su resultado puro es un sobre
+`{:room next-room :effects [...]}`. Se asigna un keyword libre de la paleta con una
+identidad monótona `:player-N`; la quinta conexión recibe exactamente
+`{:type :room-full}` sin modificar la sala. Un token duplicado conserva su
+identidad original y emite esa respuesta capturada.
 
-`make-room` owns one Clojure agent. `enqueue-room-message!` serializes actions
-with `send`; its watch delivers effects after the new envelope is committed.
-The server maps fresh private Object tokens to channels; neither token nor
-client claims determine a wire-selected ID. Each server creates its own room.
+`make-room` posee un único agente de Clojure. `enqueue-room-message!` serializa las
+acciones con `send`; su watch entrega los efectos después de confirmar el nuevo
+sobre. El servidor asocia tokens `Object` privados nuevos a los canales; ni el
+token ni lo que afirme el cliente determinan un ID elegido por red. Cada servidor
+crea su propia sala.
 
-Wire identity is exactly `{:type :identity :player-id :player-N :color :cyan}`
-with one of `:cyan/:crimson/:amber/:green`. The browser shows ID/color. Socket closure or heartbeat expiry queues atomic leave cleanup. Accepted identities own waiting player records as described below.
+La identidad enviada por red es exactamente
+`{:type :identity :player-id :player-N :color :cyan}` con uno de
+`:cyan/:crimson/:amber/:green`. El navegador muestra ID y color. El cierre del
+socket o la expiración del latido encolan una limpieza atómica de salida. Las
+identidades aceptadas poseen registros de jugador en espera como se describe a
+continuación.
 
-## Admission and world data
+## Admisión y datos del mundo
 
-The room begins with the shared platforms and an empty `:players` map, not the
-four offline fixtures. `spawn-config` maps palette keywords to body fill and
-spawns `(340,160)/(380,160)/(420,160)/(460,160)`. `make-spawn-player` delegates
-to the shared factory, including spawn lock, facing, jump/drop, percentage,
-melee sequences/cooldown, retained motion, stocks/lifecycle and stored spawn.
+La sala comienza con las plataformas compartidas y un mapa `:players` vacío, no con
+los cuatro jugadores de prueba locales. `spawn-config` asocia los keywords de la
+paleta con el color de relleno del cuerpo y los puntos de reaparición
+`(340,160)/(380,160)/(420,160)/(460,160)`. `make-spawn-player` delega en la fábrica
+compartida, incluyendo bloqueo inicial, orientación, salto/bajada, porcentaje,
+secuencias y enfriamiento de cuerpo a cuerpo, movimiento retenido, vidas/ciclo de
+vida y punto de reaparición guardado.
 
-The same admission transition inserts the member, body under that ID, and
-`protocol/neutral-input` in `:inputs-by-player`. Duplicate admission preserves
-all existing body/input state. Full-room rejection inserts nothing. The world
-is serializable data; private channel tokens belong only to membership and
-captured delivery recipients. `match/add-player` wraps the factory record as
-waiting with zero stocks/timers. The second admission starts a countdown;
-late joins remain observers outside the frozen contender roster. Match phase
-transitions and running gameplay share the same 40 Hz server scheduler.
+La misma transición de admisión inserta el miembro, el cuerpo bajo ese ID y
+`protocol/neutral-input` en `:inputs-by-player`. Una admisión duplicada conserva
+todo el estado existente del cuerpo y de entrada. Un rechazo por sala llena no
+inserta nada. El mundo está compuesto por datos serializables; los tokens privados
+de canal pertenecen solo a la membresía y a los destinatarios de entrega capturados.
+`match/add-player` envuelve el registro de fábrica en estado de espera con cero
+vidas y temporizadores en cero. La segunda admisión inicia una cuenta regresiva;
+los ingresos tardíos permanecen como observadores fuera de la lista congelada de contendientes. Las transiciones de fase de partida y el juego en curso comparten
+el mismo planificador del servidor a 40 Hz.
 
-## Connection-owned input
+## Entrada asociada a la conexión
 
-The browser sends exactly `{:type :input :horizontal -1|0|1 :jump? boolean
+El navegador envía exactamente `{:type :input :horizontal -1|0|1 :jump? boolean
 :drop? boolean :attack? boolean :dash? boolean :antiknockback? boolean
-:recover? boolean :grenade? boolean :nova? boolean}` on fresh control events,
-without waiting for RAF. The five ability flags are intentions from Shift
-(either key), Q, E, R and F; they carry no effect values, and only F has no
-gameplay effect yet. It never sends an identity or connection token. Before admission, the
-transport coalesces the latest direction and ORs pending one-shot actions.
-Closing or replacing the socket clears this buffer.
+:recover? boolean :grenade? boolean :nova? boolean}` en eventos de control nuevos,
+sin esperar a RAF. Las cinco banderas de habilidades son intenciones desde Shift
+(cualquiera de las dos teclas), Q, E, R y F; no llevan valores de efecto. Nunca envía una identidad ni un token de
+conexión. Antes de la admisión, el transporte fusiona la dirección más reciente y
+combina con OR las acciones puntuales pendientes. Cerrar o reemplazar el socket
+limpia este búfer.
 
-The server attaches its private connection token. `apply-room-message` resolves
-that member and merges only its input; it does not move the world. A neutral
-release preserves an already captured jump, drop, attack or ability intention
-until simulation consumes it for an active running contender. Waiting, observer, respawning,
-eliminated and finished records discard new one-shot actions immediately. Keyboard repeat sends no extra action; both Shift keys share one press, and
-Ctrl/Meta/Alt combinations stay browser shortcuts. Blur sends neutral movement
-immediately. Only disconnected fallback runs local physics.
+El servidor adjunta su token privado de conexión. `apply-room-message` resuelve a
+ese miembro y fusiona solo su entrada; no mueve el mundo. Una liberación neutra
+conserva una intención ya capturada de salto, bajada, ataque o habilidad hasta que
+la simulación la consume para un contendiente activo durante una partida en curso. Los registros en
+espera, observador, reaparición, eliminado y finalizado descartan nuevas acciones
+puntuales de inmediato. La repetición automática del teclado no envía acciones
+adicionales; ambas teclas Shift comparten una sola pulsación, y las combinaciones
+con Ctrl/Meta/Alt siguen siendo atajos del navegador. Al perder el foco (`blur`) se
+envía movimiento neutro de inmediato. Solo el respaldo desconectado ejecuta física
+local.
 
-## Authoritative clock
+## Reloj autoritativo
 
-`room/tick-seconds` is 0.025. Trusted exact `{:type :tick}` actions call
-`match/step` once with `:inputs-by-player`, increment `:tick`, consume one-shot
-flags and retain direction. Input and join actions share the same agent queue.
-`ticker/make-driver` admits at most one pending tick; overloaded pulses are
-dropped without catch-up, so overload slows simulation time. Its owned daemon
-scheduler stops before the HTTP handle is released.
+`room/tick-seconds` es 0.025. Las acciones confiables exactas `{:type :tick}` llaman
+una vez a `match/step` con `:inputs-by-player`, incrementan `:tick`, consumen las
+banderas puntuales y conservan la dirección. Las acciones de entrada e ingreso
+comparten la misma cola del agente. `ticker/make-driver` admite a lo sumo un tick
+pendiente; los pulsos sobrecargados se descartan sin recuperación acumulada, de modo
+que la sobrecarga ralentiza el tiempo de simulación. Su planificador daemon propio
+se detiene antes de liberar el identificador HTTP.
 
-`transport/connected?` requires OPEN and accepted admission. The client keeps
-RAF/drawing but discards connected elapsed time and local action copies. A
-transition between local and authoritative ownership resets fractional time.
-The admitted display renders committed snapshots.
+`transport/connected?` requiere un socket OPEN y admisión aceptada. El cliente
+mantiene RAF y el dibujo, pero descarta el tiempo transcurrido en modo conectado y
+las copias locales de acciones. Una transición entre propiedad local y autoritativa
+reinicia el tiempo fraccional. La vista admitida renderiza instantáneas confirmadas.
 
-## Committed snapshots
+## Instantáneas confirmadas
 
-Every tick with members captures one effect with `:connection-tokens` and an
-exact `{:type :snapshot :tick n :world ...}` message from the same next room.
-Only world data crosses the wire: exactly `:blast-bounds`, `:platforms`, `:players`,
-`:projectiles`, `:next-event-id` and `:match`, validated
-with exact record keys, finite numeric fields, unique platform IDs, and valid
-player/drop/target/projectile identities. Private tokens stay in delivery metadata.
+Cada tick con miembros captura un efecto con `:connection-tokens` y un mensaje
+exacto `{:type :snapshot :tick n :world ...}` proveniente de la misma sala
+siguiente. Solo cruzan la red los datos del mundo: exactamente `:blast-bounds`,
+`:platforms`, `:players`, `:projectiles`, `:next-event-id` y `:match`, validados
+con claves de registro exactas, campos numéricos finitos, IDs de plataforma únicos
+e identidades válidas de jugador, plataforma de bajada, objetivo y proyectil. Los tokens privados
+permanecen en los metadatos de entrega.
 
-The post-commit watch submits snapshots to `publication/publish!`. Its bounded
-one-item queue replaces an older pending snapshot; the publication worker
-encodes once and broadcasts outside the room queue. A slow send cannot hold
-physics. The ticker and publisher are stopped with their own server handle.
+El watch posterior a la confirmación envía las instantáneas a
+`publication/publish!`. Su cola acotada de un solo elemento reemplaza una
+instantánea pendiente más antigua; el trabajador de publicación codifica una vez y
+difunde fuera de la cola de la sala. Un envío lento no puede bloquear la física. El
+ticker y el publicador se detienen junto con su propio identificador de servidor.
 
-Transport accepts snapshots only for its current OPEN, accepted socket, with
-the assigned player present and a tick greater than the previous accepted tick.
-`client` installs the value immediately. Each RAF passes one captured world to
-both Canvas and panel. No interpolation or local prediction is added. On close,
-the separate saved offline world is restored; it never simulates a network
-world or replays the connected interval.
+El transporte acepta instantáneas solo para su socket actual OPEN y aceptado, con
+el jugador asignado presente y un tick mayor que el último tick aceptado. `client`
+instala el valor de inmediato. Cada RAF pasa un mismo mundo capturado tanto al
+Canvas como al panel. No se añade interpolación ni predicción local. Al cerrarse,
+se restaura el mundo local separado que estaba guardado; nunca simula un mundo de
+red ni reproduce el intervalo conectado.
 
-## Full-room rejection
+## Rechazo por sala llena
 
-A fifth join changes no accepted player or allocation counter. The browser
-shows «La sala está llena; el juego continúa en modo local.», clears identity,
-snapshot and buffered input, and closes the unaccepted socket. Late callbacks
-cannot replace this terminal notice. Only an explicit new `start!`/page reload
-starts a fresh attempt; there is no retry loop.
+Un quinto ingreso no altera ningún jugador aceptado ni el contador de asignación.
+El navegador muestra «La sala está llena; el juego continúa en modo local.», limpia
+la identidad, la instantánea y la entrada en búfer, y cierra el socket no aceptado.
+Los callbacks tardíos no pueden reemplazar este aviso terminal. Solo un nuevo
+`start!` explícito o recargar la página inicia un nuevo intento; no existe bucle de
+reintento.
 
-## Leave and liveness
+## Salida y comprobación de actividad
 
-Each socket owns an idempotent retirement gate. Close and expiry remove its
-channel mapping, unregister heartbeat and enqueue trusted `:leave` once.
-`apply-room-message` removes the member, body and pending input atomically;
-unknown/retired tokens change nothing. A freed color is reusable, but the next
-player ID is always larger. Input arriving after retirement is ignored.
+Cada socket posee una compuerta de retiro idempotente. El cierre y la expiración
+eliminan su asociación de canal, dan de baja el latido y encolan un `:leave`
+confiable una sola vez. `apply-room-message` elimina el miembro, el cuerpo y la
+entrada pendiente de forma atómica; los tokens desconocidos o retirados no cambian
+nada. Un color liberado puede reutilizarse, pero el siguiente ID de jugador siempre
+es mayor. La entrada que llega tras el retiro se ignora.
 
-Heartbeat uses WebSocket control Ping/Pong, independent of EDN diagnostics and
-25 ms simulation time. A daemon pulses every 5 seconds. A monotonic 15-second
-deadline accepts only the current matching challenge before expiry; input and
-EDN `:ping` cannot renew it. Expiry removes gameplay ownership even if delivery
-of `{:type :error :code :connection-timeout}` fails. A responsive browser
-preserves the Spanish expiry notice, clears session data, requests closure and
-restores local fallback. Browser control Pong replies are automatic.
+El latido usa Ping/Pong de control de WebSocket, independiente de los diagnósticos
+EDN y del tiempo de simulación de 25 ms. Un daemon emite pulsos cada 5 segundos.
+Un límite monótono de 15 segundos acepta solo el desafío coincidente actual antes
+de expirar; las entradas y el `:ping` EDN no pueden renovarlo. La expiración retira
+la propiedad de juego incluso si falla la entrega de
+`{:type :error :code :connection-timeout}`. Un navegador que responde conserva el
+aviso de expiración en español, limpia los datos de sesión, solicita el cierre y
+restaura el modo local. Las respuestas Pong de control del navegador son automáticas.
 
-Server shutdown stops ticker, heartbeat and publication, closes its HTTP
-channels, then waits for queued room cleanup. Tests use owned ephemeral servers;
-unplugging a physical device remains a separate manual check.
+El apagado del servidor detiene el ticker, el latido y la publicación, cierra sus
+canales HTTP y luego espera la limpieza encolada de la sala. Las pruebas usan
+servidores efímeros propios; desconectar físicamente un dispositivo sigue siendo
+una verificación manual separada.
 
-## Fresh connection sessions
+## Sesiones de conexión nuevas
 
-Every `start!` discards the previous socket, callbacks, identity, pending input
-and snapshot tick. Callbacks also check their captured socket against the
-current one, so even a retained late callback cannot alter its replacement.
-`stop!` does not reconnect automatically.
+Cada `start!` descarta el socket anterior, callbacks, identidad, entrada pendiente
+y tick de instantánea. Los callbacks también comparan su socket capturado contra el
+actual, de modo que incluso un callback tardío retenido no puede alterar a su
+reemplazo. `stop!` no reconecta automáticamente.
 
-Cookies and tabs are not identity credentials. A reload is an ordinary join:
-it can be rejected while old cleanup is pending, and it receives a larger ID
-and fresh factory state after a slot is released. Color reuse does not restore
-old percentage, motion, strike, input or snapshot state. The room tick continues
-across joins/leaves rather than restarting for an individual session.
+Las cookies y pestañas no son credenciales de identidad. Una recarga es un ingreso
+ordinario: puede ser rechazada mientras la limpieza anterior está pendiente, y
+recibe un ID mayor y estado fresco de fábrica tras liberarse un espacio. La
+reutilización de un color no restaura porcentaje, movimiento, golpe, entrada ni
+estado de instantánea anteriores. El tick de la sala continúa a través de ingresos
+y salidas en lugar de reiniciarse para una sesión individual.
 
+## Instantáneas de ciclo de vida
 
-## Lifecycle snapshots
+El esquema del jugador incluye `:stocks` (entero 0–3), `:lifecycle`
+(`:waiting`, `:active`, `:respawning` o `:eliminated`), `:spawn-x/:spawn-y` finitos y temporizadores
+finitos `:respawn-seconds-left` (0–3) / `:protection-seconds-left` (0–2). Los
+jugadores activos tienen vidas y no tienen cuenta regresiva de reaparición. Los
+registros en reaparición tienen vidas y no tienen protección; los registros
+eliminados tienen cero vidas y temporizadores en cero. El estado de Dash es
+`:dash-ticks-left` (entero 0–8, distinto de cero solo para cuerpos activos),
+`:dash-cooldown-left` (finito 0–2.5) y `:dash-stopped?` (verdadero solo durante un
+Dash activo). El estado de Q es `:antiknockback-seconds-left` (finito 0–5, distinto
+de cero solo para cuerpos activos), `:antiknockback-cooldown-left` (finito 0–10) y
+`:antiknockback-buffered?` (verdadero solo durante un Dash activo). El estado de E
+es `:recover-cooldown-left` (finito 0–12) y `:recover-buffered?` (verdadero solo
+durante un Dash activo). El estado de granada es `:grenade-cooldown-left` (finito
+0–13). La carga de Nova es `:nova-charge` (finito 0–100, requerido en `0` en
+`:waiting`) y la preparación es `:nova-windup-ticks-left` (entero 0–10, distinto de
+cero solo para cuerpos activos). El estado de borde es `:ledge-side` (`nil`, `:left`
+o `:right`), `:ledge-hang-ticks-left` (entero 0–40), `:ledge-climb-ticks-left`
+(entero 0–8, mutuamente excluyente con los ticks de colgado; ambos `0` cuando
+`:ledge-side` es `nil` o el cuerpo está inactivo) y `:ledge-grab-available?`
+(booleano, `false` mientras se está en un borde).
+El historial de atribución de golpes es `:last-hit-by` y `:last-hit-tick` (o ambos
+`nil`, o un ID de contendiente distinto de la víctima con un tick entero no
+negativo `<= :simulation-tick` en un jugador que no está en espera).
+Los porcentajes son números finitos no negativos y pueden ser fraccionales. Ni la
+pérdida de vidas ni la eliminación retiran la membresía o la entrega de
+instantáneas. Solo el retiro del socket elimina el registro del cuerpo y libera su
+color.
 
-Player schema includes `:stocks` (integer 0–3), `:lifecycle`
-(waiting/active/respawning/eliminated), finite `:spawn-x/:spawn-y`, and finite timers
-`:respawn-seconds-left` (0–3) / `:protection-seconds-left` (0–2). Active players
-have stocks and no respawn countdown. Respawning records have stocks and no
-protection; eliminated records have zero stocks and zero timers. Dash state is
-`:dash-ticks-left` (integer 0–8, nonzero only for active bodies),
-`:dash-cooldown-left` (finite 0–2.5) and `:dash-stopped?` (true only during an
-active dash). Q state is `:antiknockback-seconds-left` (finite 0–5, nonzero only
-for active bodies), `:antiknockback-cooldown-left` (finite 0–10) and
-`:antiknockback-buffered?` (true only during an active dash). E state is
-`:recover-cooldown-left` (finite 0–12) and `:recover-buffered?` (true only
-during an active dash). Grenade state is `:grenade-cooldown-left` (finite 0–13).
-Nova charge is `:nova-charge` (finite 0–100, required to be `0` in `:waiting`)
-and windup is `:nova-windup-ticks-left` (integer 0–10, nonzero only for active
-bodies). Ledge state is `:ledge-side` (`nil`, `:left`, or `:right`),
-`:ledge-hang-ticks-left` (integer 0–40), `:ledge-climb-ticks-left` (integer
-0–8, mutually exclusive with hang ticks; both `0` when `:ledge-side` is `nil`
-or the body is inactive), and `:ledge-grab-available?` (boolean, `false` while
-on a ledge).
-Hit-attribution history is `:last-hit-by` and `:last-hit-tick` (either both
-`nil`, or a contender ID distinct from the victim with a nonnegative integer
-tick `<= :simulation-tick` on a non-waiting player).
-Percentages are finite nonnegative numbers and may be
-fractional. Neither
-stock loss nor elimination removes membership or snapshot delivery. Only
-socket retirement removes the body record and frees its color.
+## Instantáneas públicas de partida
 
-## Public match snapshots
+Los campos exactos del mundo son `:blast-bounds`, `:platforms`, `:players`,
+`:projectiles`, `:next-event-id` (entero seguro positivo) y `:match`.
+La lista de `:projectiles` activos debe estar vacía, y los estados activos
+`:nova-windup-ticks-left` y `:ledge-side` deben ser `0`/`nil` fuera de `:running`
+(incluyendo `:waiting`, `:countdown` y `:finished`). En `:running`, cada proyectil
+tiene los campos exactos `:id` (entero seguro positivo estrictamente menor que
+`:next-event-id`), `:kind` (`:grenade`), `:owner-id` (ID de contendiente activo sin
+abandono), `:x`, `:y`, `:vx`, `:vy` finitos, `:radius` (`6`) y
+`:lifetime-seconds-left` (`0 < life <= 1.5`), con `:id` únicos y a lo sumo una
+granada activa por dueño.
+`:match` valida `:simulation-tick` (entero seguro no negativo, `0` en
+`:waiting`/`:countdown`), `:eliminations` y `:self-falls` por contendiente (enteros
+seguros no negativos) y valores capturados coincidentes en `:standings`.
+Consulta [Partidas](matches.md) para el contrato exacto de fase, lista de contendientes y
+resultado. Los registros en espera conservan la propiedad en las instantáneas con
+cero vidas, mientras que los contendientes eliminados permanecen en la lista de contendientes
+fija. Un contendiente que abandonó puede sobrevivir a su registro de jugador retirado; por lo tanto, un ganador confirmado puede estar desconectado.
+El reinicio conserva los IDs/colores actuales y los ticks de sala crecientes de
+forma monótona, limpia la lista de contendientes y el resultado anteriores y admite a los
+observadores actuales en el siguiente inicio. Ningún mensaje del cliente puede
+elegir fase, ganadores, relojes ni reiniciar una partida.
 
-The exact world fields are `:blast-bounds`, `:platforms`, `:players`,
-`:projectiles`, `:next-event-id` (positive safe integer) and `:match`.
-Live `:projectiles` must be empty, and live `:nova-windup-ticks-left` and
-`:ledge-side` states must be `0`/`nil`, outside `:running` (including
-`:waiting`, `:countdown` and `:finished`). In `:running`, each projectile has exact fields
-`:id` (positive safe integer strictly below `:next-event-id`), `:kind`
-(`:grenade`), `:owner-id` (active nonforfeited contender ID), finite `:x`, `:y`,
-`:vx`, `:vy`, `:radius` (`6`), and `:lifetime-seconds-left` (`0 < life <= 1.5`),
-with unique `:id`s and at most one live grenade per owner.
-`:match` validates `:simulation-tick` (safe nonnegative integer, `0` in
-`:waiting`/`:countdown`), per-contender `:eliminations` and `:self-falls`
-(safe nonnegative integers), and matching captured values in `:standings`.
-See [Matches](matches.md) for the exact phase/roster/result contract. Waiting
-records retain ownership in snapshots with zero stocks, whereas eliminated
-contenders remain in the fixed roster. A forfeited contender may outlive its
-removed player record; a committed winner may therefore be disconnected.
-Reset preserves current IDs/colors and monotonically increasing room ticks,
-clears the old roster/result and admits current observers into the next start.
-No client message can select phase, winners, clocks or reset a match.
+## Diagnóstico en el navegador
 
-## Browser diagnostics
+El estado de conexión indica el modo local o compartido y la URL WebSocket de juego
+intentada. El modo compartido requiere un socket OPEN y admisión aceptada; una
+etiqueta de error nunca transfiere la propiedad del reloj. El análisis de
+direcciones, la construcción del WebSocket, los eventos de red, los fallos de
+envío, el EDN ilegible, las formas de servidor inválidas y los errores tipados del
+servidor tienen mensajes diferenciados en español. Los errores de red del navegador
+no identifican una causa específica del fallo.
 
-The connection status names local/shared mode and the attempted gameplay
-WebSocket URL. Shared mode requires an OPEN socket and accepted admission;
-an error label never transfers clock ownership. Address parsing, WebSocket
-construction, network events, send failures, unreadable EDN, invalid server
-shapes and typed server errors have distinct Spanish messages. Browser network
-errors do not identify a specific failure cause.
-
-Only accepted replies and newer applicable snapshots clear transient errors.
-Ignored snapshots do not hide them. Closing retains the endpoint, last error
-and available close code/reason, while removing ordinary session ownership.
-Full-room rejection and expiry remain terminal until an explicit new session.
-Replacing a socket discards its diagnostics and ignores its late callbacks.
+Solo las respuestas aceptadas y las instantáneas aplicables más recientes limpian
+los errores transitorios. Las instantáneas ignoradas no los ocultan. El cierre
+conserva el endpoint, el último error y el código o motivo de cierre disponible,
+mientras retira la propiedad ordinaria de la sesión. El rechazo por sala llena y la
+expiración permanecen terminales hasta una nueva sesión explícita. Reemplazar un
+socket descarta sus diagnósticos e ignora sus callbacks tardíos.

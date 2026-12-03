@@ -1,151 +1,79 @@
-# Simulation verification
+# Verificación de la simulación
 
-A Node pass or release compile checks only its own boundary. The browser checklist below is manual guidance, not a report that native-browser checks have run. See the [development guide](development.md) for prerequisites and command details.
+Una pasada en Node o un build optimizado comprueba únicamente su propio límite. La lista de verificación en navegador que aparece abajo es una guía manual, no un informe de que se hayan ejecutado pruebas en navegador nativo. Véase la [guía de desarrollo](development.md) para los requisitos previos y el detalle de los comandos.
 
-## Automated checks
+## Comprobaciones automatizadas
 
-Use [Development](development.md#verify) for Node, JVM and release commands.
-Node fixtures check acceleration/friction, spawn lock, support, jump/drop
-consumption, frame cadence, cleanup, swept contacts, melee targeting and
-knockback. Client fixtures use EventTarget, controlled RAF and DOM/Canvas
-doubles; they do not establish native focus or Canvas pixels. A release compile
-establishes compiler compatibility, not browser startup or appearance.
+Usa [Desarrollo](development.md#verificar) para los comandos de Node, JVM y build optimizado. Los casos de prueba en Node verifican aceleración/fricción, bloqueo inicial, soporte, consumo de salto/bajada, cadencia de fotogramas, limpieza, contactos en su trayectoria, selección de objetivos cuerpo a cuerpo y empuje. Los casos de prueba del cliente usan EventTarget, RAF controlado y dobles de DOM/Canvas; no prueban el foco nativo ni los píxeles de Canvas. Una compilación de build optimizado comprueba la compatibilidad del compilador, no el arranque ni la apariencia en navegador.
 
-## Native browser checklist
+## Lista de verificación en navegador nativo
 
-Use [offline practice](development.md#offline-practice) on the service host.
+Usa el [modo sin conexión](development.md#modo-sin-conexión) en el host del servicio.
 
-- Confirm `Arena lista.` appears with the dark background, filled main platform, three neutral outlined semisolids, and four distinct player bodies (cyan, crimson, amber, green), each with a white facing dot.
-- On first fall, hold D and press W. The player should stay at its spawn X and should not jump. After landing on the platform top, controls unlock; the earlier W request must not replay. A held D direction should begin moving on the following tick.
-- Hold D, release it, then reverse with A. Check acceleration and gradual braking. Hold both keys together and check neutral braking.
-- Walk off either platform edge and confirm falling resumes. A fresh W press after leaving an edge can use the single air jump. A complete blast-bound exit spends one opportunity; survivors return after
-  three simulation seconds.
-- Release W, then make a fresh W press while grounded. Confirm a ground jump. While airborne, make another fresh W press and confirm one air jump. A third fresh press must not launch; it must not be saved for later.
-- Land on the platform and confirm a fresh W press can launch again. This checks that supported landing restores the air-jump allowance.
-- While holding a direction or with a W/S/click request pending, move focus away from the page. Confirm blur clears held directions and all pending actions. Repeat startup/stop through the development workflow and check for duplicate input response or animation loops.
+- Confirma que aparece `Arena lista.` con el fondo oscuro, la plataforma principal rellena, tres semisólidas con contorno neutro y cuatro cuerpos de jugador distintos (cian, carmesí, ámbar y verde), cada uno con un punto blanco de orientación.
+- En la primera caída, mantén D y pulsa W. El jugador debe permanecer en su X de aparición y no debe saltar. Tras aterrizar en la parte superior de la plataforma, los controles se desbloquean; la solicitud W anterior no debe reproducirse. Mantener D debe comenzar el movimiento en el tick siguiente.
+- Mantén D, suéltala y luego invierte con A. Comprueba la aceleración y el frenado gradual. Mantén ambas teclas a la vez y comprueba el frenado neutro.
+- Camina más allá de cualquiera de los extremos de la plataforma y confirma que se reanuda la caída. Una pulsación nueva de W tras salir de un extremo puede usar el único salto aéreo. Una salida completa de los límites de salida gasta una oportunidad; los supervivientes regresan tras tres segundos de simulación.
+- Suelta W y luego haz una pulsación nueva de W con soporte en el suelo. Confirma un salto desde el suelo. En el aire, haz otra pulsación nueva de W y confirma un salto aéreo. Una tercera pulsación nueva no debe lanzar al jugador ni quedar guardada para más tarde.
+- Aterriza sobre la plataforma y confirma que una pulsación nueva de W puede volver a saltar. Esto comprueba que un aterrizaje sobre una plataforma restaura la cuota de salto aéreo.
+- Mientras mantienes una dirección o con una solicitud pendiente de W/S/clic, cambia el foco fuera de la página. Confirma que perder el foco limpia las direcciones mantenidas y todas las acciones pendientes. Repite el inicio y la detención mediante el flujo de trabajo de desarrollo y comprueba que no haya respuestas duplicadas de entrada ni bucles de animación duplicados.
 
-A browser can verify event ordering, focus behavior, native `requestAnimationFrame`, and visible Canvas output. Node doubles cannot establish those behaviors. Use deterministic automated fixtures for side, underside, and corner-contact constructions that are not practical to reproduce through this local play loop.
+Un navegador puede verificar el orden de eventos, el comportamiento del foco, el `requestAnimationFrame` nativo y la salida visible en Canvas. Los dobles de Node no pueden comprobar esos comportamientos. Usa pruebas automatizadas deterministas para construcciones de contacto lateral, inferior y de esquina que no son prácticas de reproducir mediante este bucle de juego local.
 
-## Multiple-platform checks
+## Comprobaciones de múltiples plataformas
 
-- Move toward a side outline and jump through it from below. On the descent,
-  land on its top and make another ground jump. Use the extra air jump to
-  reach the upper outline.
-- Leave each semisolid slowly and at full speed from either edge. The circle
-  should start descending around the upper endpoint rather than penetrating
-  the rectangular platform or catching a side wall.
-- Automated fixtures isolate the main platform for earlier movement tests;
-  semisolid and scene tests exercise the complete four-entry scene separately.
+- Muévete hacia un contorno lateral y salta a través de él desde abajo. En el descenso, aterriza sobre su parte superior y haz otro salto desde el suelo. Usa el salto aéreo adicional para alcanzar el contorno superior.
+- Sal de cada semisólida despacio y a máxima velocidad por ambos extremos. El círculo debe empezar a descender alrededor del extremo superior en lugar de penetrar la plataforma rectangular o engancharse a una pared lateral.
+- Las pruebas automatizadas aíslan la plataforma principal para las pruebas iniciales de movimiento; las pruebas de semisólidas y de escena ejercitan por separado la escena completa de cuatro entradas.
 
-## Drop-through checks
+## Comprobaciones para bajar a través
 
-- On each of the three semisolids, tap S: the body starts falling under normal
-  gravity. S on the main solid keeps support; a simultaneous W still jumps
-  from that solid. On a semisolid, simultaneous W/S drops instead of jumping.
-- Keep S held after dropping onto another platform. It should retain support
-  until a fresh S press. Only the originally supporting semisolid is ignored.
-- Drop partly through a small platform, release S, then press W while the
-  air jump remains. Rise above it and descend onto it again.
-- Tap S and lose focus before the next tick: the pending drop is discarded.
-  Automated fixtures additionally test full-body clearance, missing IDs,
-  coincident contacts, and lower solid/semisolid interception.
+- En cada una de las tres semisólidas, pulsa S brevemente: el cuerpo empieza a caer bajo la gravedad normal. Pulsar S sobre la sólida principal mantiene el soporte; una W simultánea igualmente salta desde esa sólida. Sobre una semisólida, W/S simultáneas hacen bajar a través en lugar de saltar.
+- Mantén S pulsada tras caer sobre otra plataforma. Debe mantener el soporte hasta una pulsación nueva de S. Solo se ignora la semisólida que originalmente daba soporte.
+- Baja parcialmente a través de una plataforma pequeña, suelta S y luego pulsa W mientras quede el salto aéreo. Elévate por encima de ella y vuelve a descender sobre su parte superior.
+- Pulsa S y pierde el foco antes del siguiente tick: la bajada pendiente se descarta. Las pruebas automatizadas prueban además el cruce de cuerpo completo, ID ausentes, contactos coincidentes e intercepción de sólidas o semisólidas inferiores.
 
-## Player record checks
+## Comprobaciones de registros de jugador
 
-All four bodies fall and unlock after landing. A/D, W, S, and primary click control only cyan
-`:player-1`; the other fixtures receive neutral input. Their jumps, locks, and
-drop exceptions remain independent. These fixtures are local records, not
-network connections.
+Los cuatro cuerpos caen y se desbloquean tras aterrizar. A/D, W, S y el clic principal controlan solo al cian `:player-1`; los demás registros de prueba reciben entrada neutra. Sus saltos, bloqueos y excepciones para bajar a través permanecen independientes. Estos registros son locales, no conexiones de red.
 
-Automated recording tests draw one through four records without modifying the
-world. Pure tests exercise simultaneous independent inputs, missing and unknown
-IDs, nil inputs, and reversed map order. Client event tests verify that controls
-reach only `:player-1` and never create it if it is absent.
+Las pruebas automatizadas con registro de llamadas dibujan de uno a cuatro registros de jugador sin modificar el mundo. Las pruebas puras ejercitan entradas independientes simultáneas, ID ausentes y desconocidos, entradas nil y orden invertido del mapa. Las pruebas de eventos del cliente verifican que los controles lleguen solo a `:player-1` y nunca lo creen si está ausente.
 
-## Facing checks
+## Comprobaciones de orientación
 
-- After unlocking, hold D and then reverse to A. The dot moves left as soon as
-  A is accepted, before rightward momentum fully brakes.
-- Release both keys, hold A/D together, or move focus away: the last facing
-  remains during braking and falling. Jumping, dropping, and landing retain it.
-- Reload and hold A during the initial fall. The dot stays right through the
-  first landing tick; a still-held A turns it left on the following tick.
-- The three fixtures retain their own initial right facing. Automated pure
-  tests additionally drive multiple players with opposite intentions and
-  change velocity independently. A recording Canvas checks dot placement and
-  neutral color; native pixels remain a manual check.
+- Tras desbloquearse, mantén D y luego invierte a A. El punto se mueve a la izquierda en cuanto se acepta A, antes de que el impulso hacia la derecha frene por completo.
+- Suelta ambas teclas, mantén A/D juntas o quita el foco: la última orientación se mantiene durante el frenado y la caída. Saltar, bajar a través y aterrizar la conservan.
+- Recarga y mantén A durante la caída inicial. El punto permanece a la derecha durante el primer tick de aterrizaje; mantener A lo gira a la izquierda en el tick siguiente.
+- Los otros tres registros de prueba conservan su propia orientación inicial a la derecha. Las pruebas puras automatizadas conducen además a varios jugadores con intenciones opuestas y cambian la velocidad de forma independiente. Un Canvas de registro comprueba la ubicación del punto y su color neutro; los píxeles nativos siguen siendo una comprobación manual.
 
-## Local combat checks
+## Comprobaciones de combate local
 
-- Allow all four bodies to land. Cyan is the only controlled player. Tap A to
-  face green, then primary-click inside the arena while their centers are within
-  60 px. Green gains 10 percentage points and launches left/up. The panel row
-  matches its ID/color and keeps the percentage after landing.
-- Holding the pointer does not repeat. Click again only after 0.25 simulation
-  seconds. An early click is discarded; a fresh click is needed after readiness.
-  Reposition and repeat to see increasing launch strength and values above 100.
-- A click outside the canvas or with a secondary button has no effect. A click
-  during initial locked fall cannot be saved until landing. Click then blur
-  before the next tick: the pending request is discarded.
-- Jump and click together while unlocked. On a supported semisolid, S/W/click
-  together drops instead of jumping while independently requesting melee.
-- Walk or jump toward the upper semisolids, face a nearby body and hit.
-  Watch its trajectory through one-way surfaces and later landing. Surviving fixtures return after three simulation seconds with reset
-  percentage and two-second hit protection. At zero opportunities, reload
-  restores the local sandbox.
+- Deja aterrizar los cuatro cuerpos. Cian es el único jugador controlado. Pulsa A brevemente para orientarte hacia el verde y luego haz clic principal dentro de la arena mientras sus centros estén a 60 px o menos. El verde suma 10 puntos porcentuales y sale lanzado hacia la izquierda y arriba. La fila del panel coincide con su ID/color y conserva el porcentaje tras aterrizar.
+- Mantener el puntero no repite el ataque. Vuelve a hacer clic solo tras 0.25 segundos de simulación. Un clic temprano se descarta; se necesita un clic nuevo una vez disponible. Reposiciónate y repite para observar una fuerza de lanzamiento creciente y valores por encima de 100.
+- Un clic fuera del Canvas o con un botón secundario no tiene efecto. Un clic durante la caída con bloqueo inicial no puede guardarse hasta aterrizar. Haz clic y luego pierde el foco antes del siguiente tick: la solicitud pendiente se descarta.
+- Salta y haz clic a la vez con los controles desbloqueados. Sobre una semisólida con soporte, S/W/clic a la vez baja a través en lugar de saltar mientras solicita cuerpo a cuerpo de forma independiente.
+- Camina o salta hacia las semisólidas superiores, oriéntate hacia un cuerpo cercano y golpea. Observa su trayectoria a través de superficies unidireccionales y su aterrizaje posterior. Los registros supervivientes regresan tras tres segundos de simulación con porcentaje reiniciado y protección de reaparición de dos segundos. Al llegar a cero oportunidades, recargar restaura el modo sin conexión.
 
-Automated fixtures exercise clicks through `EventTarget`, actual `game/step`,
-and controlled RAF at different frame cadences. Recording DOM/Canvas doubles
-check the same-frame world and displayed values. Pure tests cover opposing
-simultaneous hits, wall/corner projection after real hits, rejected/valid jumps,
-and semisolid rise/landing/drop. These passes do not establish native pointer,
-focus, Canvas pixels, or cross-device behavior; those remain manual checks.
+Las pruebas automatizadas ejercitan clics mediante `EventTarget`, `game/step` real y RAF controlado a distintas cadencias de fotogramas. Los dobles de DOM/Canvas de registro comprueban el mundo y los valores mostrados en el mismo fotograma. Las pruebas puras cubren golpes simultáneos opuestos, proyección contra paredes y esquinas tras golpes reales, saltos rechazados o válidos, y ascenso, aterrizaje y bajada en semisólidas. Estas pasadas no comprueban puntero nativo, foco, píxeles de Canvas ni comportamiento entre dispositivos; esas siguen siendo comprobaciones manuales.
 
+## Comprobaciones de vidas, reaparición y protección
 
-## Stocks, respawn and protection checks
+- Camina fuera de la arena lo suficiente para que el círculo completo cruce un límite de salida. La fila pierde exactamente una oportunidad, conserva el porcentaje y muestra la cuenta regresiva de tres segundos para reaparecer; su cuerpo está ausente durante esa espera.
+- Al regresar, verifica 0%, punto de reaparición original, orientación a la derecha, un salto aéreo y controles bloqueados hasta aterrizar sobre la parte superior. Mantener A/D comienza solo tras aterrizar; pulsos anteriores de W/S o clic no deben reproducirse. El tick de regreso tampoco mueve el cuerpo.
+- Durante el anillo neutro de dos segundos, los golpes entrantes no cambian ni el porcentaje ni el impulso. Cuando desaparece, un nuevo golpe válido funciona. Un jugador protegido puede atacar tras aterrizar y aún puede perder una vida al salir.
+- Repite hasta llegar a cero oportunidades. La fila permanece en «Eliminado» sin cuerpo ni temporizador, y no puede golpear ni ser golpeado. Estas comprobaciones del modo sin conexión no tienen resultado de partida; usa [Verificación multijugador](multiplayer-verification.md) para las comprobaciones de victoria y revancha en páginas conectadas.
 
-- Walk off the arena far enough for the whole circle to cross a blast bound.
-  The row loses exactly one opportunity, retains percentage and shows the
-  three-second respawn countdown; its body is absent during that delay.
-- On return, verify 0%, original spawn, right facing, one air jump and locked
-  controls until top landing. Held A/D begins only after landing; earlier W/S
-  or click pulses must not replay. The return tick does not also move the body.
-- During the two-second neutral ring, incoming strikes change neither percentage
-  nor impulse. After it disappears, a fresh valid strike works. A protected
-  player may attack after landing, and can still lose a stock by exiting.
-- Repeat until zero opportunities. The row stays «Eliminado» with no body or
-  timer and cannot hit or be hit. These offline sandbox checks have no match
-  result; use [Multiplayer verification](multiplayer-verification.md) for victory
-  and rematch checks on connected pages.
+Las pruebas automatizadas de límites comprueban los ticks 119/120 de reaparición, los ticks 79/80 de protección, salidas completas y parciales en cada límite, salidas y ataques simultáneos, temporizadores independientes y esquemas exactos de instantáneas de estado en JVM y ClojureScript.
 
-The automated boundary tests check 119/120 respawn ticks, 79/80 protection
-ticks, complete/partial exits on every edge, simultaneous exits/attacks,
-independent timers and exact snapshot schemas on JVM and ClojureScript.
+## Lista de verificación de presentación
 
-## Presentation checklist
+- En el modo sin conexión, verifica que el cuerpo cian tenga una etiqueta neutra `Tú` y que su fila de identidad tenga un borde de selección neutro. Un cuerpo inactivo no tiene etiqueta flotante, mientras que su fila sigue siendo identificable.
+- En anchos de ventana de escritorio y de 320/375 px, comprueba el escalado proporcional del Canvas, controles legibles, tarjetas y direcciones ajustadas en varias líneas y ausencia de desbordamiento horizontal de la página. La superficie de respaldo permanece en 800 × 480; el tamaño CSS no cambia las coordenadas del juego.
+- Verifica que los ID, muestras de color, porcentajes, oportunidades y etiquetas de ciclo de vida sigan siendo legibles. Todos los colores que no sean de identidad (incluidos protección, selección, resultados, plataformas e indicadores de foco) deben mantenerse en escala de grises.
 
-- In offline practice, verify the cyan body has a neutral `Tú` label and its
-  identity row has a neutral selection border. An inactive body has no floating
-  label, while its row remains identifiable.
-- At desktop and 320/375 px viewport widths, check proportional Canvas scaling,
-  readable controls, wrapped cards/addresses and no horizontal page overflow.
-  The backing surface remains 800 × 480; CSS size changes no game coordinates.
-- Verify IDs, swatches, percentages, opportunities and lifecycle labels remain
-  readable. All nonidentity colors, including protection, selection, results,
-  platforms and focus indicators, must stay grayscale.
+Las regresiones de conteo DOM comprueban filas conservadas, escrituras sin cambios, normalización de color CSS, reemplazo de membresía o contenedor y relojes redondeados. Estas miden efectos de presentación en Node; la maquetación nativa y el comportamiento de lectores de pantalla siguen siendo comprobaciones manuales.
 
-DOM-count regressions check retained rows, unchanged writes, CSS color
-normalization, membership/container replacement and rounded clocks. These
-measure presentation effects in Node; native layout and screen-reader behavior
-remain manual checks.
+## Comprobaciones de habilidades y bordes
 
-## Abilities and ledge checks
-
-- In offline practice or connected play, test `Shift` (dash + 2.5 s wait), `Q`
-  (5 s antiknockback + 10 s wait), `E` (30 % percentage cut + 12 s wait), `R`
-  (grenade arc/detonation + 13 s wait), and `F` (100-charge 0.25 s Nova windup
-  and 125 px blast), plus `:main` corner ledge capture (`40`-tick hang, `W`
-  two-stage climb, `S`/away release).
-- Automated `just check` tests verify exact tick boundaries, priority orders,
-  and DOM retention; native Canvas pixels, focus, and feel remain manual
-  playtest checks (see [Multiplayer verification](multiplayer-verification.md#trial-balance-manual-checklist)).
+- En el modo sin conexión o en partida conectada, prueba `Shift` (Dash + 2.5 s de espera), `Q` (5 s de anti-empuje + 10 s de espera), `E` (reducción de porcentaje de 30 % + 12 s de espera), `R` (arco/detonación de granada de impulso + 13 s de espera) y `F` (preparación de Nova de 0.25 s con carga de 100 y explosión de 125 px), además de la captura de borde en las esquinas de `:main` (colgar durante `40` ticks, subir en dos etapas con `W`, soltar con `S` o hacia afuera).
+- Las pruebas automatizadas de `just check` verifican límites exactos de ticks, órdenes de prioridad y retención del DOM; los píxeles nativos de Canvas, el foco y la sensación de juego siguen siendo comprobaciones manuales en prueba de juego (véase [Verificación multijugador](multiplayer-verification.md#lista-manual-de-balance)).

@@ -1,208 +1,229 @@
-# Architecture
+# Arquitectura
 
-ClojureScript owns browser events and presentation. Clojure owns one
-http-kit server, room agent, simulation scheduler, publication worker and
-heartbeat scheduler. Shared `.cljc` functions operate on immutable values;
-ClojureScript is the browser implementation of Clojure. See [Networking](networking.md)
-for the wire contract and [Simulation](simulation.md) / [Combat](combat.md)
-for physics and hit rules, and [Matches](matches.md) for phase orchestration.
+ClojureScript se encarga de los eventos del navegador y de la presentación. Clojure
+gestiona un servidor http-kit, el agente de la sala, el planificador de simulación,
+el trabajador de publicación y el planificador de latidos. Las funciones compartidas
+en `.cljc` operan sobre valores inmutables; ClojureScript es la implementación de
+Clojure para el navegador. Consulta [Redes](networking.md) para el contrato de
+mensajes, [Simulación](simulation.md) / [Combate](combat.md) para las reglas de
+física y golpes, y [Partidas](matches.md) para la orquestación de fases.
 
-## Ownership and concurrency
+## Propiedad y concurrencia
 
 ```mermaid
 flowchart TD
-    Build[Shadow: compile public assets] --> HTTP[Ring / http-kit: HTTP assets and health]
-    HTTP --> Browser[Browser: Canvas / DOM / RAF]
-    Browser --> Events[Fresh A D W S / Shift Q E R F / primary click / blur]
-    Events --> Transport[Transport: exact EDN input, no ID]
-    Transport --> Socket[Socket boundary: attach private token]
-    Socket -->|join / input / leave| Agent[One room agent: serialized pure transitions]
-    Tick[25 ms scheduler: at most one pending tick] -->|trusted tick| Agent
-    Agent --> Match[match/step: phase orchestration]
-    Match -->|running roster| Step[game/step: eligible contenders at dt 0.025]
-    Step --> Resolve[Capture scores / clock / result]
-    Resolve --> Commit[Committed room envelope]
-    Match -->|waiting / countdown / intermission| Commit
-    Commit --> Watch[Watch: captured effects]
-    Watch --> Identity[Identity / full response to one token]
+    Build[Shadow: compilar recursos públicos] --> HTTP[Ring / http-kit: recursos HTTP y salud]
+    HTTP --> Browser[Navegador: Canvas / DOM / RAF]
+    Browser --> Events[Eventos nuevos A D W S / Shift Q E R F / clic principal / blur]
+    Events --> Transport[Transporte: entrada EDN exacta, sin ID]
+    Transport --> Socket[Límite del socket: adjunta token privado]
+    Socket -->|join / input / leave| Agent[Un agente de la sala: transiciones puras serializadas]
+    Tick[Planificador cada 25 ms: a lo sumo un tick pendiente] -->|tick confiable| Agent
+    Agent --> Match[match/step: orquestación de fases]
+    Match -->|lista de contendientes en curso| Step[game/step: contendientes elegibles con dt 0.025]
+    Step --> Resolve[Captura puntuaciones / reloj / resultado]
+    Resolve --> Commit[Sobre confirmado de la sala]
+    Match -->|espera / cuenta regresiva / pausa entre partidas| Commit
+    Commit --> Watch[Watch: efectos capturados]
+    Watch --> Identity[Identidad / respuesta de sala llena a un token]
     Identity --> Browser
-    Watch --> Queue[Bounded latest-only snapshot queue]
-    Queue --> Worker[Publication worker: encode once]
-    Worker -->|captured recipients| Browser
-    Browser --> Validate[Current socket / exact world / own ID / newer tick]
-    Validate --> Visible[Visible world]
-    Visible --> Frame[One world value per RAF: Canvas and player panel]
-    Heartbeat[5 second control Ping / matching Pong / 15 second deadline] --> Retire[Idempotent socket retirement]
-    Close[Socket close] --> Retire
-    Retire -->|remove channel and enqueue leave| Agent
-    Offline[Separate offline-world: local fixed ticks] -->|disconnect restores| Visible
+    Watch --> Queue[Cola acotada solo con la última instantánea]
+    Queue --> Worker[Trabajador de publicación: codifica una sola vez]
+    Worker -->|destinatarios capturados| Browser
+    Browser --> Validate[Socket actual / mundo exacto / ID propio / tick más reciente]
+    Validate --> Visible[Mundo visible]
+    Visible --> Frame[Un valor de mundo por RAF: Canvas y panel de jugadores]
+    Heartbeat[Ping de control cada 5 s / Pong coincidente / límite de 15 s] --> Retire[Retiro idempotente del socket]
+    Close[Cierre del socket] --> Retire
+    Retire -->|elimina canal y encola leave| Agent
+    Offline[offline-world separado: ticks locales fijos] -->|la desconexión restaura| Visible
 ```
 
-Each accepted connection owns one private token and one public ID/color pair.
-The agent owns all player records; players are immutable records rather than
-separate agents. `send` serializes join/input/tick/leave transitions. The
-scheduler submits tick actions through that same agent queue. Concurrent
-callbacks cannot independently allocate capacity or mutate a body.
+Cada conexión aceptada posee un token privado y un par público de ID y color.
+El agente es dueño de todos los registros de jugador; los jugadores son registros
+inmutables en lugar de agentes separados. `send` serializa las transiciones de
+ingreso, entrada, tick y salida. El planificador envía acciones de tick a través
+de esa misma cola del agente. Los callbacks concurrentes no pueden asignar
+capacidad de forma independiente ni mutar un cuerpo.
 
-The agent stores `{:room ... :effects [...]}`. A watch observes the committed
-envelope and delivers its captured effects. A snapshot contains both recipients
-and world from that tick; publication never rereads the room to rebuild it.
-A one-item queue replaces older pending snapshots outside the physics queue.
-Tick overload drops pulses instead of accumulating catch-up. Input frames
-still enqueue individual room actions; there is no input flood benchmark.
+El agente almacena `{:room ... :effects [...]}`. Un watch observa el sobre
+confirmado y entrega sus efectos capturados. Una instantánea contiene tanto los
+destinatarios como el mundo de ese tick; la publicación nunca vuelve a leer la
+sala para reconstruirla. Una cola de un solo elemento reemplaza instantáneas
+pendientes más antiguas fuera de la cola de física. La sobrecarga de ticks
+descarta pulsos en lugar de acumular recuperaciones. Las tramas de entrada aún
+encolan acciones individuales de sala; no existe un benchmark de inundación de
+entradas.
 
-Only the server selects identity from a fresh connection token. Trusted tokens
-are not EDN fields. Membership, inputs and bodies are inserted/removed in the
-same transition. Monotonic IDs are independent of colors. Cookies and tabs do
-not resume retired identities.
+Solo el servidor elige la identidad a partir de un token de conexión nuevo. Los
+tokens confiables no son campos EDN. La membresía, las entradas y los cuerpos se
+insertan o eliminan en la misma transición. Los ID monótonos son
+independientes de los colores. Las cookies y pestañas no reanudan identidades
+retiradas.
 
-## Principal function contracts
+## Contratos de las funciones principales
 
-| Function | Input → result | Effects / ownership |
+| Función | Entrada → resultado | Efectos / propiedad |
 | --- | --- | --- |
-| `game/make-player` | body color, spawn X/Y → fresh player | Pure; three stocks, stored spawn, locked neutral motion/combat |
-| `game/step` | world, input by existing player ID, dt, optional simulation tick → next world | Pure; steps active bodies and inactive timers, resolves exits before hits, forwards simulation tick to hit attribution |
-| `game/step-player` | player, platforms, intention, dt → next player | Pure; facing, cooldown, jump/drop, gravity, motion and swept contacts |
-| `game/collide-platforms-with-segments` | player, platforms, dt, optional dash dir → `{:player :segments}` | Pure; sweeps up to 4 contacts and captures transient piecewise `[0, 1]` trajectory segments |
-| `game/collide-platforms` | player, platforms, dt → resolved player | Pure; returns `:player` from `collide-platforms-with-segments` |
-| `game/melee-target-ids` | players, attacker ID → target ID set | Pure; forward center-to-center half-disk of radius 60 |
-| `game/apply-melee-hits` | players → resolved players | Pure; delegates pending melee strikes to `combat/resolve-hits` and updates resolved strike markers |
-| `combat/select-offensive-action` | blocked?, eligible map → action keyword or nil | Pure; picks at most one offensive action per tick (`:nova > :grenade > :melee`) |
-| `combat/pending-melee-events` | players → event vector | Pure; packages unresolved active melee strikes as unique-source events |
-| `combat/hit-impulse` | impulse spec, final percentage → `{:dvx :dvy}` | Pure; evaluates one hit's velocity contribution at the target's final tick percentage |
-| `combat/radial-impulse-spec` | center, target, owner facing, config → impulse spec | Pure; radial upward-bias direction and falloff with `(0.8*facing-sign, -0.6)` fallback at `d = 0` |
-| `combat/radial-blast-event` | blast config, players → event map | Pure; collects inclusive radial targets excluding owner over one shared snapshot |
-| `combat/resolve-hits` | players, events, optional resolved IDs and simulation tick → `{:players :resolved-source-ids}` | Pure; two-pass multi-source resolution over one snapshot with exact-once consumption, hit attribution and damage-based Nova charge |
-| `projectile/make-grenade` | id, owner ID, player → grenade map | Pure; spawns a radius-`6` projectile at `(x + facing*22, y - 8)` without creation-tick flight |
-| `projectile/sweep-projectiles` | projectiles, active owner IDs, segments, platforms, bounds, dt → `{:projectiles :detonations}` | Pure; sweeps bounds exit, surfaces, piecewise opponent paths, and expiry into detonations |
-| `projectile/step-projectiles` | projectiles, active owner IDs, bounds, dt → surviving projectiles | Pure; delegates to `sweep-projectiles` without platforms or opponents |
-| `projectile/remove-for-owner` | projectiles, owner ID → filtered projectiles | Pure; removes a departing player ID's projectiles without detonation |
-| `ledge/sweep-capture` | player, segments, platforms, horizontal → `{:player :segments :captured?}` | Pure; sweeps `:main` upper corners along collision-resolved segments and anchors eligible grabs |
-| `ledge/hanging?` / `ledge/clear-ledge-state` | player → boolean / player | Pure; inspects or clears `:ledge-side` and `:ledge-hang-ticks-left` |
-| `protocol/read-client-message` | text/binary frame → input or error/reply | Safe EDN decoding; exact one-value contract, no evaluation |
-| `protocol/merge-pending-input` | pending input, new input → merged input | Pure; latest direction, OR of one-shot actions |
-| `protocol/snapshot-message?` | candidate → truthy/falsey | Pure; exact schemas, finite values and valid identities |
-| `match/add-player` | world, ID, factory player → world | Pure; waiting ownership; countdown reconciliation |
-| `match/remove-player` | world, ID → world | Pure; capture forfeit before cleanup and result check |
-| `match/step` | world, owned input, dt → world | Pure; phase dispatch, `:simulation-tick`, ring-out attribution and Nova charge, roster simulation, results and resets |
-| `match/result-for` | contenders, remaining time → result or nil | Pure; last-contender priority and score-based ties |
-| `match/ranked-standings` | contenders → ordered vector | Pure; stocks, percentage, forfeits and stable display ID |
-| `room/apply-room-message` | room, trusted message → room/effects envelope | Pure; join/input/tick/leave only; one 0.025-second phase step per tick |
-| `room/make-room` | effect callback → room agent | Creates agent/watch; callback sees committed effects |
-| `room/enqueue-room-message!` | agent, trusted message → agent | Enqueues serialized transition with `send` |
-| `ticker/make-driver` | room agent → pulse/stop driver | At most one tick outstanding; scheduler owns 25 ms pulses |
-| `publication/publish!` | worker handle, captured effect → nil | Replaces pending snapshot in bounded queue |
-| `server/broadcast-world!` | channel registry, captured effect → nil | Encodes once and sends only captured recipients off room queue |
-| `heartbeat/make-driver` | probe callback, optional monotonic clock → driver | Tracks matching challenges and deadline; separate from simulation time |
-| `server/start!` / `stop!` | host/port/public-dir → handle; handle → nil | Owns and cleans HTTP, ticker, heartbeat, publication and queued leaves |
-| `transport/start!` / `stop!` | page URL → fresh session; no arguments → closed | Derives endpoint, clears buffers and ignores old-socket callbacks |
-| `transport/send-input!` | exact intention → no gameplay result | Sends immediately if admitted; otherwise coalesces for current session |
-| `client/advance-world!` | elapsed milliseconds → fractional remainder | Disconnected: steps offline-world then copies to world; connected: discards time/actions |
-| `client/frame` | canvas, previous time/remainder, RAF timestamp → next RAF | Reads visible world once for both renderers; does not predict network physics |
-| `client/init` / `stop!` | no arguments | Owns listeners, RAF and transport; repeat startup leaves one loop |
+| `game/make-player` | color del cuerpo, X/Y de reaparición → jugador nuevo | Pura; tres vidas, punto de reaparición guardado, movimiento y combate bloqueados en estado neutro |
+| `game/step` | mundo, entrada por ID de jugador existente, dt, tick de simulación opcional → siguiente mundo | Pura; avanza cuerpos activos y temporizadores inactivos, resuelve salidas antes de los golpes y reenvía el tick de simulación a la atribución de golpes |
+| `game/step-player` | jugador, plataformas, intención, dt → siguiente jugador | Pura; orientación, enfriamiento, salto/bajada, gravedad, movimiento y contactos en su trayectoria |
+| `game/collide-platforms-with-segments` | jugador, plataformas, dt, dirección opcional de Dash → `{:player :segments}` | Pura; resuelve hasta 4 contactos en su trayectoria y captura segmentos transitorios por tramos en `[0, 1]` |
+| `game/collide-platforms` | jugador, plataformas, dt → jugador resuelto | Pura; devuelve `:player` a partir de `collide-platforms-with-segments` |
+| `game/melee-target-ids` | jugadores, ID del atacante → conjunto de IDs objetivo | Pura; semicírculo frontal de centro a centro con radio 60 |
+| `game/apply-melee-hits` | jugadores → jugadores resueltos | Pura; delega golpes cuerpo a cuerpo pendientes a `combat/resolve-hits` y actualiza los marcadores de golpes resueltos |
+| `combat/select-offensive-action` | ¿bloqueado?, mapa de elegibles → keyword de acción o nil | Pura; elige a lo sumo una acción ofensiva por tick (`:nova > :grenade > :melee`) |
+| `combat/pending-melee-events` | jugadores → vector de eventos | Pura; empaqueta los golpes cuerpo a cuerpo activos sin resolver como eventos de fuente única |
+| `combat/hit-impulse` | especificación de impulso, porcentaje final → `{:dvx :dvy}` | Pura; evalúa la contribución de velocidad de un golpe según el porcentaje final del objetivo en el tick |
+| `combat/radial-impulse-spec` | centro, objetivo, orientación del dueño, configuración → especificación de impulso | Pura; dirección radial con sesgo hacia arriba y atenuación, con respaldo `(0.8*facing-sign, -0.6)` cuando `d = 0` |
+| `combat/radial-blast-event` | configuración de explosión, jugadores → mapa de evento | Pura; recopila objetivos dentro del radio (inclusive), excluyendo al dueño, sobre una misma instantánea compartida |
+| `combat/resolve-hits` | jugadores, eventos, IDs resueltos opcionales y tick de simulación → `{:players :resolved-source-ids}` | Pura; resolución multifuente en dos pasadas sobre una misma instantánea, con consumo exactamente una vez, atribución de golpes y carga de Nova basada en daño |
+| `projectile/make-grenade` | id, ID del dueño, jugador → mapa de granada | Pura; crea un proyectil de radio `6` en `(x + facing*22, y - 8)` sin vuelo en el tick de creación |
+| `projectile/sweep-projectiles` | proyectiles, IDs de dueños activos, segmentos, plataformas, límites, dt → `{:projectiles :detonations}` | Pura; evalúa en su trayectoria la salida de límites, superficies, recorridos por tramos de oponentes y expiración para producir detonaciones |
+| `projectile/step-projectiles` | proyectiles, IDs de dueños activos, límites, dt → proyectiles sobrevivientes | Pura; delega a `sweep-projectiles` sin plataformas ni oponentes |
+| `projectile/remove-for-owner` | proyectiles, ID del dueño → proyectiles filtrados | Pura; elimina los proyectiles del ID de un jugador saliente sin detonación |
+| `ledge/sweep-capture` | jugador, segmentos, plataformas, horizontal → `{:player :segments :captured?}` | Pura; evalúa en su trayectoria las esquinas superiores de `:main` a lo largo de los segmentos resueltos por colisión y ancla los agarres elegibles |
+| `ledge/hanging?` / `ledge/clear-ledge-state` | jugador → booleano / jugador | Pura; inspecciona o limpia `:ledge-side` y `:ledge-hang-ticks-left` |
+| `protocol/read-client-message` | trama de texto/binaria → entrada o error/respuesta | Decodificación EDN segura; contrato exacto de un solo valor, sin evaluación |
+| `protocol/merge-pending-input` | entrada pendiente, nueva entrada → entrada combinada | Pura; dirección más reciente, OR de acciones puntuales |
+| `protocol/snapshot-message?` | candidato → verdadero/falso | Pura; esquemas exactos, valores finitos e identidades válidas |
+| `match/add-player` | mundo, ID, jugador de fábrica → mundo | Pura; propiedad en espera; reconciliación de cuenta regresiva |
+| `match/remove-player` | mundo, ID → mundo | Pura; captura el abandono antes de la limpieza y la comprobación de resultado |
+| `match/step` | mundo, entradas por jugador, dt → mundo | Pura; despacho de fases, `:simulation-tick`, atribución de caídas fuera de límites y carga de Nova, simulación de la lista de contendientes, resultados y reinicios |
+| `match/result-for` | contendientes, tiempo restante → resultado o nil | Pura; prioridad del último contendiente y empates basados en puntuación |
+| `match/ranked-standings` | contendientes → vector ordenado | Pura; vidas, porcentaje, abandonos e ID de visualización estable |
+| `room/apply-room-message` | sala, mensaje confiable → sobre de sala/efectos | Pura; solo join/input/tick/leave; un paso de fase de 0.025 segundos por tick |
+| `room/make-room` | callback de efectos → agente de la sala | Crea el agente y su watch; el callback recibe los efectos confirmados |
+| `room/enqueue-room-message!` | agente, mensaje confiable → agente | Encola una transición serializada con `send` |
+| `ticker/make-driver` | agente de la sala → controlador de pulso/parada | A lo sumo un tick pendiente; el planificador controla pulsos de 25 ms |
+| `publication/publish!` | identificador del trabajador, efecto capturado → nil | Reemplaza la instantánea pendiente en una cola acotada |
+| `server/broadcast-world!` | registro de canales, efecto capturado → nil | Codifica una vez y envía solo a los destinatarios capturados fuera de la cola de la sala |
+| `heartbeat/make-driver` | callback de sonda, reloj monótono opcional → controlador | Rastrea desafíos coincidentes y el plazo límite; separado del tiempo de simulación |
+| `server/start!` / `stop!` | host/puerto/public-dir → identificador; identificador → nil | Controla y limpia HTTP, ticker, latido, publicación y salidas encoladas |
+| `transport/start!` / `stop!` | URL de página → sesión nueva; sin argumentos → cerrado | Deriva el endpoint, limpia búferes e ignora callbacks de sockets anteriores |
+| `transport/send-input!` | intención exacta → sin resultado de juego | Envía de inmediato si está admitido; de lo contrario fusiona para la sesión actual |
+| `client/advance-world!` | milisegundos transcurridos → residuo fraccional | Desconectado: avanza offline-world y luego copia al mundo; conectado: descarta tiempo y acciones |
+| `client/frame` | canvas, tiempo/residuo previo, marca de tiempo RAF → siguiente RAF | Lee el mundo visible una vez para ambos renderizadores; no predice física de red |
+| `client/init` / `stop!` | sin argumentos | Controla manejadores de eventos, RAF y transporte; un inicio repetido deja un solo bucle |
 
-## One complete simulation tick
+## Un tick completo de simulación
 
-First dispatch the match phase: waiting holds gameplay; countdown starts clean
-entrants only at expiry; finished counts intermission and resets current members.
-For a running tick:
+Primero se despacha la fase de partida: en espera no avanza el juego; la cuenta
+regresiva inicia a los participantes limpios solo al expirar; al finalizar se
+cuenta la pausa entre partidas y se reinicia a los miembros actuales. Para un tick en curso:
 
-1. Step each connected, nonforfeited contender once using its owned intention
-   or neutral input. Respawning records count their timer and eliminated records
-   hold. Observers never enter this simulation. Initial lock ignores voluntary
-   movement/actions until supported landing.
-2. Decrement active protection and ability/melee cooldowns, resolve buffered/new
-   Q and E before movement, update facing, select at most one eligible offensive
-   action via `combat/select-offensive-action` (`:nova > :grenade > :melee`),
-   ending spawn protection on an accepted grenade cast, choose one locomotion
-   step (drop, jump, or dash), apply acceleration,
-   friction and gravity, then sweep surfaces and corners. Supported top contact
-   unlocks spawn and restores one air jump. Drop ignores only its stored platform.
-3. Resolve whole-circle blast-bound exits, consuming one stock before combat,
-   excluding exiting casters from spawning new grenades, and keeping transient
-   piecewise movement segments only for post-ring-out active bodies. Sweep
-   pre-existing grenades with `projectile/sweep-projectiles` against strict
-   bounds exit, solid/descending-semisolid surfaces, active opponents' segments,
-   and lifetime expiry to produce surviving projectiles and detonations, then
-   spawn newly cast grenades deterministically with monotonic `:next-event-id`.
-   Freeze the resulting players for every newly accepted melee sequence.
-   Inactive and immune (spawn-protected or dashing) targets are excluded from
-   combat hits (while protected bodies still trigger grenades physically). A
-   miss or immune attempt consumes its source/sequence and cooldown too.
-4. Build pending source events via `combat/pending-melee-events` and
-   `combat/radial-blast-event` and resolve them together over that shared
-   post-movement, post-ring-out snapshot with `combat/resolve-hits`: sum eligible
-   percentage changes first, evaluate each hit's impulse at the target's final
-   percentage (suppressing new impulses when Q is active), sum impulses by axis,
-   record `:last-hit-by` / `:last-hit-tick` for the opponent adding the most
-   percentage that tick (tiebreak by smallest numeric `:player-N` suffix),
-   accumulate melee/grenade dealt (`+0.5`, capped `+20`/event) and received
-   (`+0.2`, capped `+5`/tick) Nova charge, and record resolved melee markers
-   together. The added velocity moves the target on the next tick.
-5. Attribute ring-outs from the common pre-loss roster (`<= 320` ticks and
-   nonforfeited owner credits `+1` `:eliminations` plus `+15` Nova charge,
-   otherwise `+1` `:self-falls`), capture current contender scores and
-   `:simulation-tick`, decrement the
-   running clock and resolve last-contender results before time-limit ranking.
-   Capture a result (preserving `:eliminations` and `:self-falls` in
-   `:standings` without changing ranking) and clear live projectiles to `[]` on
-   match finish (departures remove owned grenades by player ID via
-   `projectile/remove-for-owner`). Capture a result only once.
-6. Commit world, increment room tick and consume one-shot input while retaining
-   direction. Capture the snapshot for current members and publish after commit.
-   Match transitions do not add a scheduler or reset connection IDs.
+1. Avanza cada contendiente conectado y sin abandono una vez usando su intención
+   propia o entrada neutra. Los registros en reaparición descuentan su temporizador
+   y los registros eliminados permanecen quietos. Los observadores nunca entran en
+   esta simulación. El bloqueo inicial ignora movimientos y acciones voluntarias
+   hasta aterrizar con apoyo.
+2. Decrementa la protección activa y los enfriamientos de habilidades y cuerpo a
+   cuerpo, resuelve Q y E en cola o nuevos antes del movimiento, actualiza la
+   orientación, selecciona a lo sumo una acción ofensiva elegible mediante
+   `combat/select-offensive-action` (`:nova > :grenade > :melee`), terminando la
+   protección de reaparición al aceptar un lanzamiento de granada, elige un paso de
+   locomoción (bajar, saltar o Dash), aplica aceleración, fricción y gravedad, y
+   luego evalúa superficies y esquinas en su trayectoria. El contacto superior con
+   apoyo libera el bloqueo inicial y restaura un salto aéreo. Bajar ignora solo su
+   plataforma almacenada.
+3. Resuelve las salidas de círculo completo más allá de los límites de salida, consumiendo
+   una vida antes del combate, excluyendo a los lanzadores que salieron de generar
+   nuevas granadas y conservando segmentos transitorios de movimiento por tramos
+   solo para cuerpos activos posteriores a las caídas fuera de límites. Evalúa en
+   su trayectoria las granadas preexistentes con `projectile/sweep-projectiles`
+   contra salidas estrictas de límites, superficies sólidas o semisólidas en
+   descenso, segmentos de oponentes activos y expiración de tiempo de vida para
+   producir proyectiles sobrevivientes y detonaciones; luego genera las granadas
+   recién lanzadas de forma determinista con `:next-event-id` monótono. Congela
+   los jugadores resultantes para cada secuencia cuerpo a cuerpo recién aceptada.
+   Los objetivos inactivos e inmunes (con protección de reaparición o en Dash) se
+   excluyen de los golpes de combate (aunque los cuerpos protegidos siguen
+   activando granadas físicamente). Un fallo o un intento contra un objetivo inmune
+   también consume su fuente/secuencia y su enfriamiento.
+4. Construye los eventos de fuente pendientes mediante `combat/pending-melee-events`
+   y `combat/radial-blast-event` y los resuelve juntos sobre esa instantánea
+   compartida posterior al movimiento y a las caídas fuera de límites con
+   `combat/resolve-hits`: suma primero los cambios elegibles de porcentaje, evalúa
+   el impulso de cada golpe con el porcentaje final del objetivo (suprimiendo
+   nuevos impulsos mientras Q esté activa), suma impulsos por eje, registra
+   `:last-hit-by` / `:last-hit-tick` para el oponente que sumó más porcentaje en
+   ese tick (desempate por el sufijo numérico más pequeño de `:player-N`), acumula
+   la carga de Nova por daño cuerpo a cuerpo/granada infligido (`+0.5`, tope de
+   `+20`/evento) y recibido (`+0.2`, tope de `+5`/tick), y registra juntos los
+   marcadores de golpes cuerpo a cuerpo resueltos. La velocidad añadida mueve al
+   objetivo en el siguiente tick.
+5. Atribuye las caídas fuera de límites a partir de la lista común de contendientes previa a la
+   pérdida (`<= 320` ticks y dueño sin abandono acredita `+1` a `:eliminations` más
+   `+15` de carga de Nova; de lo contrario `+1` a `:self-falls`), captura las
+   puntuaciones actuales de los contendientes y `:simulation-tick`, decrementa el
+   reloj en curso y resuelve los resultados por último contendiente antes de la
+   clasificación por límite de tiempo. Captura un resultado (conservando
+   `:eliminations` y `:self-falls` en `:standings` sin cambiar el orden de
+   clasificación) y limpia los proyectiles activos a `[]` al terminar la partida
+   (las salidas de jugadores eliminan sus granadas propias por ID de jugador
+   mediante `projectile/remove-for-owner`). Captura el resultado una sola vez.
+6. Confirma el mundo, incrementa el tick de la sala y consume la entrada puntual
+   conservando la dirección. Captura la instantánea para los miembros actuales y
+   la publica tras la confirmación. Las transiciones de partida no añaden otro
+   planificador ni reinician los IDs de conexión.
 
-## Browser mode boundary
+## Límite de modo en el navegador
 
-An OPEN socket with accepted admission suspends local physics, including while
-waiting for its first snapshot. Snapshots must be strictly newer and include
-the assigned ID. Both Canvas and panel read the same captured world per frame.
-There is no interpolation or prediction.
+Un socket OPEN con admisión aceptada suspende la física local, incluso mientras
+espera su primera instantánea. Las instantáneas deben ser estrictamente más
+recientes e incluir el ID asignado. Tanto el Canvas como el panel leen el mismo
+mundo capturado por cuadro. No existe interpolación ni predicción.
 
-Disconnected play advances a separate offline fixture world with capped 100 ms
-frame intervals and complete 25 ms ticks. On mode transitions, pending local
-actions and elapsed remainder are discarded. Disconnect restores that offline
-copy, never a network world. Full/expired sessions preserve their Spanish
-terminal notice; starting again is explicit.
+El juego desconectado avanza un mundo de prueba local separado con intervalos de
+cuadro acotados a 100 ms y ticks completos de 25 ms. En las transiciones de modo,
+se descartan las acciones locales pendientes y el residuo transcurrido. La
+desconexión restaura esa copia local, nunca un mundo de red. Las sesiones de sala
+llena o expiradas conservan su aviso terminal en español; iniciar de nuevo es
+explícito.
 
-Close/timeout retires delivery ownership once before submitting leave. Shutdown
-stops owned schedulers/worker, closes HTTP channels and waits for room cleanup.
-It does not stop unrelated processes. Real JVM socket tests and Node doubles
-cover different boundaries; [Multiplayer verification](multiplayer-verification.md)
-contains the native-browser and remote-device checklist.
+El cierre o la expiración retiran la propiedad de entrega una sola vez antes de
+enviar la salida. El apagado detiene los planificadores y el trabajador propios,
+cierra los canales HTTP y espera la limpieza de la sala. No detiene procesos no
+relacionados. Las pruebas reales de socket en JVM y los dobles de Node cubren
+límites distintos; [Verificación multijugador](multiplayer-verification.md)
+contiene la lista de verificación en navegador nativo y dispositivos remotos.
 
+## Ciclo de vida del jugador dentro del tick de la sala
 
-## Player lifecycle inside the room tick
+`outside-arena?` consulta salidas estrictas de círculo completo contra los límites
+del mundo. `resolve-ring-out` consume una vida una sola vez y limpia los efectos
+físicos y de golpe. `active-player?` habilita el movimiento, los ataques y el
+renderizado del cuerpo; el registro permanece bajo el mismo ID para la propiedad
+de la conexión y la visualización en el panel.
 
-`outside-arena?` queries whole-circle strict exits against world bounds.
-`resolve-ring-out` consumes a stock once and clears physical/hit effects.
-`active-player?` gates motion, attacks and body rendering; the record remains
-under the same ID for connection ownership and panel display.
+Un registro que ya está en reaparición cuenta hacia atrás tres segundos de
+simulación. Al expirar, `step-respawn` lo reconstruye mediante `make-player` en su
+punto de reaparición guardado, conservando color, vidas y el ID externo. Ese tick
+de retorno no realiza física adicional ni procesa acciones. `grant-spawn-protection`
+otorga dos segundos completos; solo ticks activos posteriores decrementan la
+protección antes de evaluar objetivos. Los registros eliminados nunca reaparecen.
+La validación de instantáneas incluye límites finitos, puntos de reaparición
+guardados, vidas enteras, ciclo de vida, coherencia entre fase y lista de contendientes,
+temporizadores acotados y resultados capturados. Las admisiones comienzan en espera
+con cero vidas; el inicio de partida y la reaparición otorgan protección. El
+reinicio de partida reconstruye todas las conexiones actuales sin reemplazar sus
+sesiones.
 
-An already respawning record counts down three simulation seconds. On expiry,
-`step-respawn` rebuilds through `make-player` at its stored spawn, preserving
-color/stocks and the outer ID. That return tick performs no extra physics or
-action handling. `grant-spawn-protection` grants two full seconds; only later
-active ticks decrement protection before targeting. Eliminated records never
-respawn. Snapshot validation includes finite bounds, stored spawns, integer
-stocks, lifecycle, phase/roster consistency, bounded timers and captured results.
-Admissions start waiting at zero stocks; match start and respawn grant protection.
-Match reset rebuilds all current connections without replacing their sessions.
+## Cachés de presentación
 
-## Presentation caches
+El panel de jugadores retiene nodos por ID exacto de jugador y contenedor actual.
+Las instantáneas que solo contienen movimiento no reconstruyen filas ni reescriben
+valores mostrados sin cambios. Los cambios de membresía reutilizan filas
+sobrevivientes. La comparación de color usa el valor asignado en lugar de la
+serialización CSS normalizada del navegador. El texto del reloj y el resumen de
+partida cambian solo cuando cambia la cadena mostrada; la clasificación se reconstruye solo cuando cambia el resultado capturado o el contenedor. `stop!`
+limpia las cachés de presentación. El Canvas sigue dibujando en cada RAF; ninguna
+de estas cachés modifica el mundo inmutable ni determina el estado del juego.
 
-The player panel retains nodes by exact player ID and current container.
-Movement-only snapshots do not rebuild rows or rewrite unchanged display
-values. Membership changes reuse surviving rows. Color comparison uses the
-assigned value rather than the browser's normalized CSS serialization.
-Match clock/summary text changes only when its displayed string changes;
-standings rebuild only when the captured result or container changes.
-`stop!` clears presentation caches. Canvas still draws each RAF; none of these
-caches modifies the immutable world or determines gameplay state.
-
-The controlled row uses a neutral border and `aria-current`. Offline control is
-player-1; admitted connections use their assigned identity only after the first
-snapshot. Only a visible active contender receives the neutral Canvas `Tú`
-label. The label and protection ring restore the Canvas properties they change.
-CSS scales the 800 × 480 backing surface without changing world coordinates;
-wrapped cards and endpoint text keep the existing desktop controls visible.
+La fila controlada usa un borde neutro y `aria-current`. El control sin conexión
+corresponde a `player-1`; las conexiones admitidas usan su identidad asignada solo
+después de la primera instantánea. Solo un contendiente activo visible recibe la
+etiqueta neutra `Tú` en el Canvas. La etiqueta y el anillo de protección restauran
+las propiedades del Canvas que modifican. El CSS escala la superficie base de
+800 × 480 sin cambiar las coordenadas del mundo; las tarjetas ajustables y el
+texto del endpoint mantienen visibles los controles de escritorio existentes.

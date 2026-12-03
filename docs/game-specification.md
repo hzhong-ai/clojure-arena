@@ -37,7 +37,7 @@ compartida (`.cljc`). Sin conexión corre un entorno local que controla a
   validadas e instantáneas de estado del servidor; una sola conexión entra y
   espera); la
   quinta se rechaza con `:room-full`.
-- Cada conexión recibe un ID monotónico `:player-N` y un color libre (`:cyan`,
+- Cada conexión recibe un ID monótono `:player-N` y un color libre (`:cyan`,
   `:crimson`, `:amber`, `:green`); todos comparten física y habilidades.
 - La desconexión o inactividad (Ping cada 5 s, límite de Pong de 15 s) elimina
   al miembro y libera su color; recargar o reconectar inicia una sesión nueva.

@@ -1,87 +1,86 @@
-# Design system
+# Sistema de diseño
 
-## Visual rule
+## Regla visual
 
-Use a monochrome interface. Hue is reserved for player bodies and the compact
-identity swatches beside their IDs. Everything else uses neutral grayscale:
-page, canvas background, solid/semisolid platforms, cards, borders, controls,
-focus rings, selection outlines, text, results, protection, and connection states.
+Usa una interfaz monocromática. El tono cromático se reserva para los cuerpos de los jugadores y las
+muestras de color de identidad compactas junto a sus ID. Todo lo demás usa una escala de grises neutra:
+página, fondo de Canvas, plataformas sólidas y semisólidas, tarjetas, bordes, controles,
+anillos de foco, contornos de selección, texto, resultados, protección y estados de conexión.
 
-Do not use purple or blue-tinted surfaces, colored gradients, decorative colored
-accents, or semantic red/green/yellow status backgrounds. Platform type is shown
-with solid fill versus outline, not different hues. Player colors do not become
-card fills, selection borders, body shadows, or control accents.
+No uses superficies con tintes morados o azules, degradados de color, acentos de color
+decorativos ni fondos de estado semánticos rojos, verdes o amarillos. El tipo de plataforma se muestra
+mediante relleno sólido frente a contorno, no con tonos diferentes. Los colores de los jugadores no se convierten en
+rellenos de tarjetas, bordes de selección, sombras de cuerpo ni acentos de controles.
 
-## Neutral palette
+## Paleta neutra
 
-| Token | Value | Role |
+| Token | Valor | Rol |
 | --- | --- | --- |
-| `background` | `#101010` | Page and arena background |
-| `surface` | `#181818` | Panels and controls |
-| `surface-raised` | `#242424` | Player rows and result entries |
-| `border` | `#484848` | Panel edges and dividers |
-| `muted` | `#b3b3b3` | Secondary text |
-| `text` | `#f2f2f2` | Primary labels and controlled-player marker |
-| `platform` | `#9c9c9c` | Solid fill and semisolid outlines |
+| `background` | `#101010` | Fondo de la página y de la arena |
+| `surface` | `#181818` | Paneles y controles |
+| `surface-raised` | `#242424` | Filas de jugadores y entradas de resultados |
+| `border` | `#484848` | Bordes de paneles y divisores |
+| `muted` | `#b3b3b3` | Texto secundario |
+| `text` | `#f2f2f2` | Etiquetas principales y marcador del jugador controlado |
+| `platform` | `#9c9c9c` | Relleno sólido y contornos de plataformas semisólidas |
 
-All neutral hex values have equal red, green, and blue channels. Keep the first
-page plain; introduce additional spacing, cards, and responsive refinements only
-when their checkpoint needs them. Use a system font, visible focus indicators,
-readable contrast, and short Spanish labels.
+Todos los valores hexadecimales neutros tienen canales rojo, verde y azul iguales. Mantén la primera
+página sencilla; introduce espaciado adicional, tarjetas y ajustes responsivos solo
+cuando su hito lo requiera. Usa una fuente del sistema, indicadores de foco visibles,
+contraste legible y etiquetas cortas en español.
 
-## Player identity
+## Identidad de jugadores
 
-Use four distinct body colors, allocated by the server once networking exists:
+Usa cuatro colores de cuerpo distintos, asignados por el servidor una vez que exista la red:
 
-| Identity | Body / swatch color |
+| Identidad | Color de cuerpo / muestra de color |
 | --- | --- |
 | `:cyan` | `#22d3ee` |
 | `:crimson` | `#e11d48` |
 | `:amber` | `#f59e0b` |
 | `:green` | `#4ade80` |
 
-Use IDs and text alongside swatches; color alone must never carry identity.
-Facing dots, the `Tú` label, protection rings, and the controlled row's border
-remain white/gray, including when the player has a colored body. A waiting or
-inactive player keeps its identity row without an arena body.
+Usa ID y texto junto a las muestras de color; el color por sí solo nunca debe transmitir la identidad.
+Los puntos de dirección, la etiqueta `Tú`, los anillos de protección y el borde de la fila controlada
+permanecen en blanco o gris, incluso cuando el jugador tiene un cuerpo de color. Un jugador en espera o
+inactivo conserva su fila de identidad sin cuerpo en la arena.
 
-## Responsive presentation
+## Presentación responsiva
 
-The simulation and Canvas backing size stay 800 × 480. CSS scales the canvas proportionally to available width. Wrap
-long IDs and server addresses. Player rows and result standings wrap without
-horizontal page overflow. `#controls` visibly lists `A`/`D`, `W`/`S` (jump,
-semisolid drop, ledge climb/release), `Shift`, `Q`, `E`, `R`, `F`, and
-primary click. No touch controls or new input mechanics are implied by
-small-screen support.
+El tamaño de la simulación y del búfer de Canvas permanece en 800 × 480. CSS escala el Canvas proporcionalmente al ancho disponible. Ajusta en varias líneas
+los ID largos y las direcciones del servidor. Las filas de jugadores y las clasificaciones de resultados se ajustan sin
+desbordamiento horizontal de la página. `#controls` enumera de forma visible `A`/`D`, `W`/`S` (salto,
+bajada de plataforma semisólida, escalar/soltar borde), `Shift`, `Q`, `E`, `R`, `F` y
+clic principal. El soporte para pantallas pequeñas no implica controles táctiles ni nuevas mecánicas de entrada.
 
-### Retained HUD layout
+### Diseño de HUD con filas retenidas
 
-- Each `.player-row` retains 12 direct child spans (13 elements total including `.nova-bar-fill`) per player ID: `.player-swatch` (only colored element), ID, percentage, stocks, state (`Activo`, `Colgado`, `Escalando`, `Cargando Nova`, `Protegido N s`, `Reapareciendo en N s`, `Eliminado`, `Esperando próxima partida`, `Esperando jugadores`, `Esperando inicio`, or `Observador · próxima partida`), `Shift`/`Q`/`E`/`R` readiness/cooldowns, `Eliminaciones: N · Autocaídas: M`, and the monochrome `Nova` label + `.nova-bar` (`#101010` track, `#484848` border, `#f2f2f2` fill, `flex: 0 0 auto`).
-- `#match-standings` renders final standings with the same monochrome `.player-row` styling and per-contender `Eliminaciones: N · Autocaídas: M` attribution.
-- Movement-only updates and fractional timer ticks within the same displayed second or tenth perform zero DOM writes; waiting and eliminated rows stay mounted and unchanged across identical frames.
-- At phone widths (`320–480 px`), `.player-row` uses `min-width: 0; max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere` and expands to `width: 100%` under `@media (max-width: 480px)` to prevent horizontal overflow.
+- Cada `.player-row` retiene 12 elementos `span` hijos directos (13 elementos en total incluyendo `.nova-bar-fill`) por ID de jugador: `.player-swatch` (único elemento con color), ID, porcentaje, vidas, estado (`Activo`, `Colgado`, `Escalando`, `Cargando Nova`, `Protegido N s`, `Reapareciendo en N s`, `Eliminado`, `Esperando próxima partida`, `Esperando jugadores`, `Esperando inicio` u `Observador · próxima partida`), disponibilidad y enfriamientos de `Shift`/`Q`/`E`/`R`, `Eliminaciones: N · Autocaídas: M`, y la etiqueta monocromática `Nova` + `.nova-bar` (pista `#101010`, borde `#484848`, relleno `#f2f2f2`, `flex: 0 0 auto`).
+- `#match-standings` muestra la clasificación final con el mismo estilo monocromático `.player-row` y la atribución `Eliminaciones: N · Autocaídas: M` por contendiente.
+- Las actualizaciones de solo movimiento y los ticks fraccionarios de temporizador dentro del mismo segundo o décima mostrados realizan cero escrituras en el DOM; las filas en espera y eliminadas permanecen montadas y sin cambios entre fotogramas idénticos.
+- En anchos de teléfono (`320–480 px`), `.player-row` usa `min-width: 0; max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere` y se expande a `width: 100%` bajo `@media (max-width: 480px)` para evitar desbordamiento horizontal.
 
-## Cue vocabulary
+## Vocabulario de señales visuales
 
-All Canvas cues use neutral grayscale tokens (`#f2f2f2`, `#b3b3b3`, `#9c9c9c`,
-`#484848`) and restore any modified Canvas state (`fillStyle`, `strokeStyle`,
-`lineWidth`, `font`, `textAlign`, `textBaseline`, and `lineDash`) after drawing.
-Inactive, waiting, and forfeited players emit zero bodies and zero cues.
+Todas las señales en Canvas usan tokens neutros en escala de grises (`#f2f2f2`, `#b3b3b3`, `#9c9c9c`,
+`#484848`) y restauran cualquier estado modificado de Canvas (`fillStyle`, `strokeStyle`,
+`lineWidth`, `font`, `textAlign`, `textBaseline` y `lineDash`) después de dibujar.
+Los jugadores inactivos, en espera y que abandonaron emiten cero cuerpos y cero señales.
 
-| Cue | Token & style | Geometry |
+| Señal | Token y estilo | Geometría |
 | --- | --- | --- |
-| Dash | `#b3b3b3`, `2 px` stroke | Two horizontal trailing streaks behind the body (`y ± 6`) |
-| Nova windup | `#f2f2f2`, `2 px` stroke | Expanding solid circle toward `125 px` blast radius |
-| Spawn protection | `#f2f2f2`, `2 px` stroke | Solid ring at `radius + 5` |
-| Anti-knockback (`Q`) | `#f2f2f2`, `2 px` dashed `[4 4]` | Concentric dashed ring at `radius + 10` |
-| Ledge hang / climb | `#f2f2f2`, `2 px` stroke | `:main` corner bracket and line from body to corner or climb target |
-| Controlled player | `#f2f2f2`, `600 12px system-ui` | `"Tú"` centered at `y - radius - 8` |
-| Projectile | `#f2f2f2` fill, `#9c9c9c` `1.5 px` stroke | Circle at projectile radius |
+| Dash | `#b3b3b3`, trazo de `2 px` | Dos estelas horizontales detrás del cuerpo (`y ± 6`) |
+| Preparación de Nova | `#f2f2f2`, trazo de `2 px` | Círculo sólido en expansión hacia el radio de explosión de `125 px` |
+| Protección de reaparición | `#f2f2f2`, trazo de `2 px` | Anillo sólido en `radius + 5` |
+| Anti-empuje (`Q`) | `#f2f2f2`, trazo discontinuo `[4 4]` de `2 px` | Anillo discontinuo concéntrico en `radius + 10` |
+| Agarre / escalada de borde | `#f2f2f2`, trazo de `2 px` | Escuadra en la esquina de `:main` y línea desde el cuerpo hasta la esquina o el destino de escalada |
+| Jugador controlado | `#f2f2f2`, `600 12px system-ui` | `"Tú"` centrado en `y - radius - 8` |
+| Proyectil | Relleno `#f2f2f2`, trazo `#9c9c9c` de `1.5 px` | Círculo con el radio del proyectil |
 
-### Layering order
+### Orden de capas
 
-`draw-world` renders layers back-to-front so overlapping states stay legible:
+`draw-world` renderiza las capas de atrás hacia adelante para que los estados superpuestos sigan siendo legibles:
 
-1. Arena background (`#101010`) and platforms (`#9c9c9c` fill or `2 px` outline).
-2. Per `drawable-player?`: dash streaks, Nova windup outline, player body + facing dot + protection ring, ledge cue, `Q` dashed ring, and `"Tú"` label.
-3. Live projectiles drawn after all players so grenades remain visible over overlapping bodies.
+1. Fondo de la arena (`#101010`) y plataformas (relleno `#9c9c9c` o contorno de `2 px`).
+2. Por cada `drawable-player?`: estelas de Dash, contorno de preparación de Nova, cuerpo del jugador + punto de dirección + anillo de protección, señal de borde, anillo discontinuo de `Q` y etiqueta `"Tú"`.
+3. Proyectiles activos dibujados después de todos los jugadores para que las granadas sigan siendo visibles sobre cuerpos superpuestos.

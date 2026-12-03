@@ -67,8 +67,6 @@ Abrir `http://127.0.0.1:8082/`. El archivo [deploy/compose.yaml](deploy/compose.
 
 ## Documentación
 
-La especificación del juego está en español; el resto de la documentación técnica está en inglés.
-
 - [Especificación del juego](docs/game-specification.md)
 - [Arquitectura](docs/architecture.md)
 - [Simulación](docs/simulation.md)
@@ -77,7 +75,7 @@ La especificación del juego está en español; el resto de la documentación t�
 - [Red y protocolo](docs/networking.md)
 - [Desarrollo y comandos](docs/development.md)
 - [Sistema de diseño](docs/design-system.md)
-- [Hoja de ruta de implementación](docs/implementation-roadmap.md)
+- [Hoja de ruta por hitos](docs/implementation-roadmap.md)
 
 ## Licencia
 

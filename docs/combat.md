@@ -1,299 +1,357 @@
-# Local combat
+# Combate local
 
-## Strike acceptance
+## Aceptación de golpes
 
-The canvas queues one `:attack?` intention. Before movement and before a
-landing can unlock spawn, `step-player` advances the melee cooldown (clearing
-`:melee-target-ids`) and runs one offensive-selection step via
-`combat/select-offensive-action` (at most one eligible offensive action per
-tick in priority `:nova > :grenade > :melee`, where higher-priority ineligible
-requests never block lower-priority ones). `step-melee` delegates to those same
-cooldown and acceptance helpers. Each player begins with `:melee-strike-id 0`
-and `:melee-cooldown-left 0`. Decrement the cooldown by dt, clamp at zero within
-`cooldown-epsilon` (1e-9), and accept a fresh request only when unlocked,
-non-dashing, and ready. Acceptance increments that player's sequence and sets
-0.25 seconds. At 25 ms per tick, the tenth later tick can accept another strike.
-Rejected clicks are consumed, never stored until readiness. Misses still spend
-the cooldown. Acceptance triggers the geometric query and unified hit
-resolution below. Grouped impulses apply after targeting.
+El Canvas pone en cola una intención `:attack?`. Antes del movimiento y antes
+de que un aterrizaje pueda desbloquear la reaparición, `step-player` avanza el
+enfriamiento del golpe cuerpo a cuerpo (limpiando `:melee-target-ids`) y ejecuta
+un paso de selección ofensiva mediante `combat/select-offensive-action` (como
+máximo una acción ofensiva elegible por tick con prioridad
+`:nova > :grenade > :melee`, donde las solicitudes no elegibles de mayor
+prioridad nunca bloquean a las de menor prioridad). `step-melee` delega en esos
+mismos auxiliares de enfriamiento y aceptación. Cada jugador comienza con
+`:melee-strike-id 0` y `:melee-cooldown-left 0`. Se decrementa el enfriamiento
+en dt, se acota a cero dentro de `cooldown-epsilon` (1e-9), y se acepta una
+solicitud nueva solo cuando el jugador está desbloqueado, no está en Dash y
+tiene el enfriamiento listo. La aceptación incrementa la secuencia de ese
+jugador y fija 0.25 segundos. A 25 ms por tick, el décimo tick posterior puede
+aceptar otro golpe cuerpo a cuerpo. Los clics rechazados se consumen y nunca se
+guardan hasta que esté listo. Los fallos también consumen el enfriamiento. La
+aceptación dispara la consulta geométrica y la resolución unificada de golpes
+descritas a continuación. Los impulsos agrupados se aplican después de la
+selección de objetivos.
 
-## Post-movement targeting
+## Selección de objetivos tras el movimiento
 
-`step` first advances every player, then detects newly incremented strike IDs.
-Each new strike calls `melee-target-ids` against the same final player map.
-Store its set in `:melee-target-ids`; clear that field on the next step even if
-no new attack is accepted. No later-tick search extends a miss.
+`step` primero avanza a todos los jugadores y luego detecta los ID de golpe
+recién incrementados. Cada nuevo golpe llama a `melee-target-ids` sobre el mismo
+mapa final de jugadores. Su conjunto se guarda en `:melee-target-ids`; ese campo
+se limpia en el siguiente paso aunque no se acepte ningún ataque nuevo. Ninguna
+búsqueda en ticks posteriores extiende un fallo.
 
-Reach is a center-to-center forward half-disk of radius 60: squared distance
-is at most 3600 and dx is strictly positive for right or negative for left.
-Exclude the attacker ID and the vertical center line. Radius does not expand
-reach, and platforms do not occlude it. Multiple targets and simultaneous
-attackers use one snapshot, independent of player-map iteration order.
+El alcance es un semidisco frontal de centro a centro con radio 60: la distancia
+al cuadrado es como máximo 3600 y dx es estrictamente positivo hacia la derecha
+o negativo hacia la izquierda. Se excluyen el ID del atacante y la línea
+vertical central. El radio no amplía el alcance y las plataformas no lo
+bloquean. Los objetivos múltiples y los atacantes simultáneos usan una misma
+instantánea de estado, independientemente del orden de iteración del mapa de
+jugadores.
 
-## Percentage and presentation
+## Porcentaje y presentación
 
-`apply-melee-hits` delegates unresolved strikes via `combat/pending-melee-events`
-and `combat/resolve-hits`, adding 10 percentage points per eligible hit.
-Each record starts with `:accumulated-percentage 0`; values exceed 100 without
-changing normal movement or representing HP. Hits on the same target add up.
-The next step clears target sets, so the ordinary loop has no lingering hitbox.
-Explicit replay protection also guards the resolver itself.
+`apply-melee-hits` delega los golpes sin resolver mediante
+`combat/pending-melee-events` y `combat/resolve-hits`, sumando 10 puntos de
+porcentaje por cada golpe elegible. Cada registro comienza con
+`:accumulated-percentage 0`; los valores pueden superar 100 sin alterar el
+movimiento normal ni representar HP. Los golpes sobre un mismo objetivo se
+acumulan. El siguiente paso limpia los conjuntos de objetivos, de modo que el
+ciclo ordinario no deja ninguna zona de golpe residual. Una protección explícita
+contra repetición también resguarda al propio resolvedor.
 
-`frame` and `init` dereference the world once and pass that same value to Canvas
-and `render-players!`. The panel beneath the arena lists ID, color swatch, and
-percentage, ordered by ID. Only the small swatch has hue; surfaces and text are
-neutral. Rendering reads state without updating gameplay.
+`frame` e `init` desreferencian el mundo una sola vez y pasan ese mismo valor a
+Canvas y a `render-players!`. El panel debajo de la arena lista el ID, la
+muestra de color y el porcentaje, ordenados por ID. Solo la pequeña muestra
+tiene color; las superficies y el texto son neutros. El renderizado lee el
+estado sin actualizar la lógica de juego.
 
-## Exactly-once resolution
+## Resolución única
 
-Each attacker starts with `:melee-resolved-strike-id 0`. `apply-melee-hits`
-selects only sequences greater than that marker via `combat/pending-melee-events`,
-resolves them through `combat/resolve-hits`, and returns all effects with the
-updated markers in one immutable map. Even
-an empty target set or a disappeared target consumes the strike. Reapplying
-this result cannot add percentage again. Separate attackers may both resolve
-sequence 1; a later accepted sequence can hit the same target again.
+Cada atacante comienza con `:melee-resolved-strike-id 0`. `apply-melee-hits`
+selecciona únicamente secuencias mayores que ese marcador mediante
+`combat/pending-melee-events`, las resuelve a través de `combat/resolve-hits` y
+devuelve todos los efectos junto con los marcadores actualizados en un único
+mapa inmutable. Incluso un conjunto de objetivos vacío o un objetivo
+desaparecido consume el golpe. Volver a aplicar este resultado no puede sumar
+porcentaje de nuevo. Distintos atacantes pueden resolver ambos la secuencia 1;
+una secuencia aceptada posteriormente puede volver a golpear al mismo objetivo.
 
-## Trial impulse calculation
+## Cálculo de impulso de prueba
 
-`melee-knockback-impulse` is a pure calculator returning `{:dvx ... :dvy ...}`
-in units/s. Its default named config is `{:base-impulse 200 :percentage-scale 3}`;
-a third argument can replace both values. Magnitude is `K = 200 + 3P`, where P
-includes every selected hit on that target in the tick. Right contributes
-`(0.8K, -0.6K)`, left contributes `(-0.8K, -0.6K)`. Count directions before
-scaling to make their combined axes independent of hit order. Do not average
-or clamp to voluntary speed. Zero hits returns zero; percentages above 100
-continue scaling.
+`melee-knockback-impulse` es un calculador puro que devuelve `{:dvx ... :dvy ...}`
+en unidades/s. Su configuración por defecto con nombre es
+`{:base-impulse 200 :percentage-scale 3}`; un tercer argumento puede reemplazar
+ambos valores. La magnitud es `K = 200 + 3P`, donde P incluye cada golpe
+seleccionado sobre ese objetivo en el tick. La derecha aporta `(0.8K, -0.6K)` y
+la izquierda aporta `(-0.8K, -0.6K)`. Se cuentan las direcciones antes de
+escalar para que sus ejes combinados sean independientes del orden de los
+golpes. No se promedia ni se acota a la velocidad voluntaria. Cero golpes
+devuelven cero; los porcentajes por encima de 100 continúan escalando.
 
-One right hit at final P = 10 gives (184, -138); two opposing hits at final
-P = 20 give (0, -312). The calculator itself does not move a body; `apply-melee-hits` applies its
-returned velocity change after targeting.
+Un golpe hacia la derecha con P final = 10 produce (184, -138); dos golpes
+opuestos con P final = 20 producen (0, -312). El calculador por sí solo no mueve
+ningún cuerpo; `apply-melee-hits` aplica el cambio de velocidad devuelto después
+de la selección de objetivos.
 
-## Received motion and contacts
+## Movimiento recibido y contactos
 
-For each target, first compute final P from all pending hits, then calculate
-all contributions at that same P. Add their summed impulse to both total
-`:vx`/`:vy` and retained `:knockback-vx`/`:knockback-vy`. Resolve sequence markers
-with those effects, so replay changes neither percentage nor motion. Hits do
-not advance position a second time; new motion starts on the following tick.
+Para cada objetivo, primero se calcula el P final a partir de todos los golpes
+pendientes y luego se calculan todas las contribuciones con ese mismo P. Su
+impulso sumado se agrega tanto a `:vx`/`:vy` totales como a
+`:knockback-vx`/`:knockback-vy` retenidos. Los marcadores de secuencia se
+resuelven junto con esos efectos, de modo que una repetición no modifica ni el
+porcentaje ni el movimiento. Los golpes no avanzan la posición una segunda vez;
+el nuevo movimiento comienza en el tick siguiente.
 
-Each movement tick subtracts old received X from total X to recover voluntary
-X. Apply A/D acceleration or neutral friction to the voluntary share and the
-same 1100 units/s² friction independently to received X, then recombine.
-Only voluntary motion targets 220; total speed can exceed it. Gravity updates
-total Y while retained Y records the received share. Valid ground/air jumps
-replace total Y with -420 and clear retained Y before gravity, preserving
-received X with its ordinary decay. A rejected jump clears no motion.
+Cada tick de movimiento resta la X recibida anterior de la X total para
+recuperar la X voluntaria. Se aplica la aceleración de A/D o la fricción neutra
+a la componente voluntaria y la misma fricción de 1100 unidades/s² de forma
+independiente a la X recibida, y luego se recombinan. Solo el movimiento
+voluntario apunta a 220; la velocidad total puede superarlo. La gravedad
+actualiza la Y total mientras la Y retenida registra la componente recibida. Los
+saltos válidos desde el suelo o en el aire reemplazan la Y total por -420 y
+limpian la Y retenida antes de la gravedad, conservando la X recibida con su
+decaimiento ordinario. Un salto rechazado no limpia ningún movimiento.
 
-`resolve-contact` projects total velocity against an inward contact normal and
-projects the retained vector with the same normal. This prevents canceled
-received motion from resurfacing on the next tick and preserves the sum of
-received and voluntary shares at rounded corners. Rising through semisolids
-still works; a supported top landing clears inward vertical received motion,
-unlocks spawn, and restores the air jump. None of this changes remembered facing.
+`resolve-contact` proyecta la velocidad total contra una normal entrante de
+contacto y proyecta el vector retenido con la misma normal. Esto evita que el
+movimiento recibido cancelado reaparezca en el siguiente tick y conserva la suma
+de las componentes recibida y voluntaria en las esquinas redondeadas. Subir a
+través de plataformas semisólidas sigue funcionando; un aterrizaje con soporte
+en la cara superior limpia el movimiento vertical entrante recibido, desbloquea
+la reaparición y restaura el salto en el aire. Nada de esto modifica la
+orientación recordada.
 
-## Local integration boundary
+## Frontera de integración local
 
-The four colored records are local fixtures. Only cyan `:player-1` receives
-browser A/D/W/S/click input. The same scene supports movement, ground and air
-jumps, drop-through, facing, cooldowns, targeting, accumulation, and knockback.
-Connected play uses the same pure mechanics with server-owned inputs and
-snapshots; the fixture controls above describe disconnected fallback only.
-Stocks, respawn and incoming-hit protection use the lifecycle described in
-[Simulation](simulation.md). [Matches](matches.md) gates connected combat to
-running contenders. HP and automatic opponents are outside this implementation.
-See the [architecture](architecture.md) for the complete tick and the
-[verification guide](simulation-verification.md) for reproducible checks.
+Los cuatro registros de colores son datos locales de prueba. Solo `:player-1`
+(cian) recibe entrada de A/D/W/S y clic desde el navegador. La misma escena
+admite movimiento, saltos desde el suelo y en el aire, descenso a través de
+plataformas, orientación, enfriamientos, selección de objetivos, acumulación y
+empuje. El juego conectado usa la misma mecánica pura con entradas e
+instantáneas de estado administradas por el servidor; los controles de prueba
+anteriores describen únicamente el modo de respaldo sin conexión. Las vidas, la
+reaparición y la protección frente a golpes entrantes siguen el ciclo de vida
+descrito en [Simulación](simulation.md). [Partidas](matches.md) restringe el
+combate conectado a los contendientes de una partida en curso. Los puntos de
+salud (HP) y los oponentes automáticos están fuera de esta implementación.
+Consulta la [arquitectura](architecture.md) para ver el tick completo y la
+[guía de verificación](simulation-verification.md) para comprobaciones
+reproducibles.
 
+## Ciclo de vida y protección entrante
 
-## Lifecycle and incoming protection
+Solo los cuerpos activos pueden atacar o ser seleccionados. Las caídas fuera de
+límites se resuelven después del movimiento y antes de la selección de
+objetivos. Los objetivos activos protegidos quedan excluidos tanto por la
+consulta como por el resolvedor; un golpe consumido no puede convertirse en un
+golpe diferido cuando expire la protección. Los ataques salientes funcionan
+normalmente después de que el aterrizaje los desbloquea. El temporizador de dos
+segundos de protección se decrementa antes de la selección de objetivos de ese
+tick y expira en el 80.º tick posterior de 25 ms. Bloquea el porcentaje y el
+impulso en conjunto, pero no la gravedad, el movimiento, los contactos con
+plataformas ni las caídas fuera de límites.
 
-Only active bodies can attack or be selected. Resolve ring-outs after movement
-and before targeting. Protected active targets are excluded both by the query
-and by the resolver; a consumed strike cannot become a delayed hit after the
-protection expires. Outgoing attacks remain normal after landing unlocks them.
-The two-second protection timer decrements before that tick's targeting and
-expires on the 80th later 25 ms tick. It blocks percentage and impulse together,
-not gravity, motion, platform contacts or ring-outs.
+`immune-player?` combina la protección de reaparición con un Dash activo. La
+inmunidad nominal de 180 ms del Dash se cuantiza al primer límite de 25 ms igual
+o posterior: el tick de activación es el tick 1 del Dash, los golpes evaluados
+en los ticks 1–8 se consumen sin efecto, y la evaluación de golpes del tick 9 ve
+un objetivo normal. Al igual que la protección, un golpe rechazado por el Dash
+nunca se convierte en un golpe diferido.
 
-`immune-player?` combines spawn protection with an active dash. The nominal
-180 ms dash immunity is quantized to the first 25 ms boundary at or after it:
-the activation tick is dash tick 1, hits evaluated on ticks 1–8 are consumed
-without effect, and tick 9 hit evaluation sees a normal target. Like protection,
-a dash-rejected strike never becomes a delayed hit.
+## Anti-empuje (Q)
 
-## Antiknockback (Q)
+Una pulsación nueva de Q (`:antiknockback? true`) fija
+`:antiknockback-seconds-left 5` y `:antiknockback-cooldown-left 10` para un
+cuerpo activo y desbloqueado cuyo enfriamiento esté en cero. Se resuelve antes
+de la locomoción, por lo que puede iniciarse en el mismo tick que un Dash o un
+golpe cuerpo a cuerpo; nunca termina la protección de reaparición. Ambos
+temporizadores se decrementan al inicio de cada tick activo posterior: Q cubre
+el tick de activación más 199 ticks posteriores, expira antes de la evaluación
+de golpes del 200.º tick y puede volver a usarse 400 ticks después de la
+activación. Las solicitudes mientras Q está activa no se acumulan ni reinician
+su duración.
 
-A fresh Q press (`:antiknockback? true`) sets `:antiknockback-seconds-left 5`
-and `:antiknockback-cooldown-left 10` for an active, unlocked body whose cooldown
-is zero. It is resolved before locomotion, so it can start on the same tick as a
-dash or a strike; it never ends spawn protection. Both timers decrement at the
-start of every later active tick: Q covers the activation tick plus 199 later
-ticks, expires before hit evaluation on the 200th, and can be used again 400
-ticks after activation. Requests while Q is active neither stack nor refresh.
+Una pulsación de Q durante un Dash ya activo fija
+`:antiknockback-buffered? true`. En el primer tick posterior al Dash se activa
+antes del movimiento y del daño si el enfriamiento está listo, y en caso
+contrario se descarta, de modo que los golpes del tick 9 ya encuentran a Q
+activa.
 
-A Q press during an already active dash sets `:antiknockback-buffered? true`.
-On the first tick after the dash it activates before movement and damage if the
-cooldown is ready, and is discarded otherwise, so the tick 9 hits already meet
-an active Q.
+Mientras Q está activa, `apply-melee-hits` sigue sumando el porcentaje del golpe
+y consumiendo el ataque, pero no añade impulso a la velocidad total ni a la
+recibida. El movimiento recibido previamente, la gravedad, los contactos y las
+caídas fuera de límites continúan con normalidad. Los objetivos inmunes se
+excluyen antes de considerar Q, por lo que la inmunidad de reaparición o de Dash
+también bloquea el porcentaje. Una caída fuera de límites limpia tanto la Q
+activa como la Q en cola; el cuerpo reaparecido tiene el enfriamiento listo.
+Canvas dibuja un anillo neutro discontinuo y la fila del panel muestra «Q activa
+N s», «Q tras el Dash», «Q en N s» o «Q lista».
 
-While Q is active, `apply-melee-hits` still adds the hit percentage and consumes
-the strike but adds no impulse to total or received velocity. Earlier received
-motion, gravity, contacts and ring-outs continue normally. Immune targets are
-excluded before Q is considered, so spawn or dash immunity blocks the percentage
-too. A ring-out clears active and buffered Q; the respawned body has a ready
-cooldown. Canvas draws a neutral dashed ring and the panel row shows «Q activa
-N s», «Q tras el Dash», «Q en N s» or «Q lista».
+## Recuperación de porcentaje (E)
 
-## Percentage recovery (E)
+Una pulsación nueva de E (`:recover? true`) establece `P = max(0, P * 0.7)` y
+`:recover-cooldown-left 12` para un cuerpo activo y desbloqueado con el
+enfriamiento listo y un porcentaje positivo; en cero exacto se rechaza sin
+consumir el enfriamiento. Es una reducción relativa (80 → 56, 20 → 14), aplicada
+antes de la locomoción y antes de los golpes de ese tick, de modo que un golpe
+simultáneo suma su +10 al valor recuperado y calcula su impulso a partir de ese
+porcentaje final. Los impulsos anteriores nunca se reescriben: E no cambia
+vidas, velocidad, movimiento recibido, salto en el aire, protección ni ningún
+otro enfriamiento. Puede activarse en el mismo tick que Q, un Dash o un golpe
+cuerpo a cuerpo, vuelve a estar lista 480 ticks después de la activación y se
+restablece con el cuerpo reaparecido.
 
-A fresh E press (`:recover? true`) sets `P = max(0, P * 0.7)` and
-`:recover-cooldown-left 12` for an active, unlocked body with a ready cooldown
-and a positive percentage; at exactly zero it is rejected without spending the
-cooldown. It is a relative reduction (80 → 56, 20 → 14), applied before
-locomotion and before that tick's hits, so a simultaneous strike adds its +10 to
-the healed value and computes its impulse from that final percentage. Earlier
-impulses are never rewritten: E changes no stock, velocity, received motion,
-air jump, protection or other cooldown. It can start with Q, a dash or a strike
-on the same tick, is ready again 480 ticks after activation, and resets with
-the respawned body.
+Una pulsación de E durante un Dash ya activo fija `:recover-buffered? true` y se
+reintenta en el primer tick posterior al Dash, igual que Q; una E en cola que
+encuentre porcentaje cero o un enfriamiento en curso se descarta. Una caída
+fuera de límites limpia el estado en cola.
 
-An E press during an already active dash sets `:recover-buffered? true` and is
-retried on the first tick after the dash, like Q; a buffered E that finds a zero
-percentage or a cooling E is discarded. Ring-out clears the buffer.
+La simulación, las instantáneas de estado y `match/result-for` conservan
+precisión completa de punto flotante, por lo que 56 sigue venciendo a 56.04 al
+cumplirse el límite de tiempo y solo un empate exacto en el valor almacenado
+produce empate. `format-percentage` muestra como máximo un decimal y omite un
+`.0` final en las filas del panel y en la clasificación («56 %», «17.5 %»). La
+fila del panel muestra «E lista», «E tras el Dash» o «E en N s».
 
-The simulation, snapshots and `match/result-for` keep full floating-point
-precision, so 56 still beats 56.04 at the time limit and only an exact stored
-tie draws. `format-percentage` shows at most one decimal and drops a trailing
-`.0` in panel rows and standings («56 %», «17.5 %»). The panel row shows «E
-lista», «E tras el Dash» or «E en N s».
+## Resolución unificada de múltiples fuentes (`combat.cljc`)
 
-## Unified multi-source resolution (`combat.cljc`)
+`combat.cljc` se encarga de la resolución pura de golpes tras el movimiento y
+las caídas fuera de límites entre fuentes de golpe heterogéneas sobre una misma
+instantánea de estado compartida de jugadores:
 
-`combat.cljc` owns pure post-movement, post-ring-out hit resolution across
-heterogeneous hit sources over one shared player snapshot:
+- **Selección ofensiva única:** `combat/select-offensive-action` elige como
+  máximo una acción ofensiva elegible por tick en orden
+  `:nova > :grenade > :melee` (devolviendo `nil` cuando el jugador está
+  bloqueado o en Dash). Las acciones de mayor prioridad no implementadas o no
+  listas no bloquean a las elegibles de menor prioridad.
+- **Eventos con fuente única:** `combat/pending-melee-events` empaqueta los
+  golpes cuerpo a cuerpo activos (`:melee-strike-id > :melee-resolved-strike-id`)
+  como eventos identificados por `:source-id` (`[:melee attacker-id strike-id]`).
+- **Resolución de objetivos en dos pasadas:** `combat/resolve-hits` filtra los
+  `:source-id` ya resueltos, ordena los eventos y los objetivos por evento de
+  forma determinista según el ID impreso para que el orden del mapa de jugadores
+  no tenga efecto, elimina oponentes duplicados por evento fuente y excluye
+  autogolpes, objetivos inactivos y objetivos inmunes (`combat/immune-target?`).
+  Para cada objetivo afectado, la pasada 1 suma el porcentaje de cada golpe
+  elegible sobre `:accumulated-percentage`, y la pasada 2 evalúa cada golpe
+  mediante `combat/hit-impulse` con ese porcentaje final del tick y suma los
+  impulsos por eje en `:vx`, `:vy`, `:knockback-vx` y `:knockback-vy`.
+- **Precedencia y consumo único:** `immunity > Q` rige para todas las fuentes de
+  golpe (`combat/immune-target?` bloquea tanto el porcentaje como el impulso;
+  `combat/antiknockback-active?` aplica la suma combinada de porcentaje mientras
+  suprime todo impulso nuevo). Cada `:source-id` nuevo (incluidos los fallos,
+  objetivos ausentes, autogolpes, objetivos inactivos y objetivos inmunes) se
+  agrega a `:resolved-source-ids` para que repetir el lote no tenga efecto.
+  `game/apply-melee-hits` delega en `combat/pending-melee-events` y
+  `combat/resolve-hits`, y luego registra `:melee-resolved-strike-id` en cada
+  atacante cuerpo a cuerpo resuelto.
 
-- **Single offensive selection:** `combat/select-offensive-action` picks at most
-  one eligible offensive action per tick in `:nova > :grenade > :melee` order
-  (returning `nil` when locked or dashing). Unimplemented or unready higher
-  actions do not block eligible lower ones.
-- **Unique source events:** `combat/pending-melee-events` packages active
-  melee strikes (`:melee-strike-id > :melee-resolved-strike-id`) as events
-  keyed by `:source-id` (`[:melee attacker-id strike-id]`).
-- **Two-pass target resolution:** `combat/resolve-hits` filters out already
-  resolved `:source-id`s, sorts events and per-event targets deterministically
-  by printed ID so player-map order has no effect, deduplicates opponents per
-  source event, and excludes self-hits, inactive targets, and immune targets
-  (`combat/immune-target?`). For each affected target, pass 1 sums every
-  eligible hit's percentage onto `:accumulated-percentage`, and pass 2 evaluates
-  each hit via `combat/hit-impulse` at that final tick percentage and sums
-  impulses by axis into `:vx`, `:vy`, `:knockback-vx`, and `:knockback-vy`.
-- **Precedence and exact-once consumption:** `immunity > Q` holds for all hit
-  sources (`combat/immune-target?` blocks both percentage and impulse;
-  `combat/antiknockback-active?` applies the combined percentage addition while
-  suppressing all new impulse). Every fresh `:source-id`—including misses,
-  missing targets, self-hits, inactive targets, and immune targets—is added to
-  `:resolved-source-ids` so replaying the batch has no effect.
-  `game/apply-melee-hits` delegates to `combat/pending-melee-events` and
-  `combat/resolve-hits`, then records `:melee-resolved-strike-id` on each
-  resolved melee attacker.
+## Granada de impulso (R)
 
-## Impulse grenade (R)
+Una pulsación nueva de R (`:grenade? true`) usa la prioridad `R > melee` en
+`combat/select-offensive-action` y se acepta para un cuerpo activo, desbloqueado
+y que no esté en Dash, con `:grenade-cooldown-left` en cero y sin ninguna
+granada activa perteneciente a ese ID de jugador. La aceptación inicia de
+inmediato el enfriamiento completo de `13` s (`520` ticks, sin decrementarlo en
+el tick de lanzamiento) y termina cualquier protección de reaparición activa
+antes de que se ejecute la selección de objetivos cuerpo a cuerpo del mismo
+tick; las solicitudes rechazadas no consumen enfriamiento y conservan la
+protección de reaparición.
 
-A fresh R press (`:grenade? true`) uses the `R > melee` priority in
-`combat/select-offensive-action` and is accepted for an active, unlocked,
-non-dashing body with `:grenade-cooldown-left` at zero and no existing live
-grenade owned by that player ID. Acceptance starts the full `13` s (`520`-tick)
-cooldown immediately (not decremented on the cast tick) and ends any active
-spawn protection before same-tick melee targeting runs; rejected requests spend
-no cooldown and preserve spawn protection.
+Si el lanzador permanece activo tras la resolución de caídas fuera de límites,
+`projectile/make-grenade` asigna el siguiente `:next-event-id` monótono
+(ordenado de forma determinista por ID de propietario) y crea un proyectil de
+radio `6` en `(x + facing*22, y - 8)` con velocidad `(facing*320, -260)`
+unidades/s, gravedad de `600` unidades/s² y un tiempo de vida de `1.5` s (`60`
+ticks de vuelo). Una granada recién creada ni se mueve ni envejece en su tick de
+creación.
 
-If the caster remains active after ring-out resolution, `projectile/make-grenade`
-allocates the next monotonic `:next-event-id` (sorted deterministically by owner
-ID) and spawns a radius-`6` projectile at `(x + facing*22, y - 8)` with
-velocity `(facing*320, -260)` units/s, gravity `600` units/s², and a `1.5` s
-(`60`-flight-tick) lifetime. A newly spawned grenade neither moves nor ages on
-its creation tick.
+En ticks posteriores de partida en curso, `projectile/sweep-projectiles` evalúa
+la trayectoria de las granadas preexistentes en `[0, dt]` frente a la salida
+estricta de los límites de salida con radio `6`, superficies sólidas, caras
+superiores y extremos superiores de plataformas semisólidas en descenso, los
+segmentos transitorios de movimiento por tramos de los oponentes activos tras
+resolver las caídas fuera de límites (`collide-platforms-with-segments`), y el
+vencimiento del tiempo de vida. Una salida de los límites de salida anterior o
+en empate exacto, la pérdida de una vida del propietario, la salida del
+propietario (`projectile/remove-for-owner`, indexada por ID de jugador y no por
+color reutilizado) y la finalización de la partida eliminan la granada sin
+detonarla. En caso contrario, la granada detona una sola vez en su primer
+contacto en su trayectoria o al vencer su tiempo de vida, rompiendo los empates
+exactos de tiempo de forma determinista por clave de
+plataforma/oponente/vencimiento e ID de evento estable. El paso ascendente y los
+costados o caras inferiores de las plataformas semisólidas siguen siendo
+atravesables; no hay rebote, perforación, retención de mecha ni reacción en
+cadena entre granadas.
 
-On later running ticks, `projectile/sweep-projectiles` sweeps pre-existing
-grenades over `[0, dt]` against strict radius-`6` blast-bounds exit, solid
-surfaces, descending semisolid tops/upper endpoints, active post-ring-out
-opponents' transient piecewise movement segments (`collide-platforms-with-segments`),
-and lifetime expiry. Earlier or exact-tie blast-bounds exits, owner stock loss,
-owner departure (`projectile/remove-for-owner`, keyed by player ID rather than
-reused color), and match finish remove the grenade without detonation. Otherwise
-the grenade detonates once at its earliest swept contact or expiry, breaking
-exact time ties deterministically by platform/opponent/expiry key and stable
-event ID. Rising traversal and semisolid sides/undersides remain passable; there
-is no bouncing, piercing, cooking, or chain reaction between grenades.
+Los oponentes protegidos (con protección de reaparición o en Dash) igualmente activan físicamente la detonación al hacer contacto sin recibir efectos de
+golpe, mientras que los propietarios nunca activan ni reciben daño de su propia
+granada. Cada detonación llama a `combat/radial-blast-event` sobre la
+instantánea de estado posterior al movimiento con un radio inclusivo de `100` px
+de centro a centro (sin oclusión por plataformas), sumando `+35` puntos de
+porcentaje y un impulso radial con sesgo ascendente
+`normalize(dx, dy - 0.35*d) * (300 + 4P) * (1 - 0.4 * d / 100)`, con respaldo de
+`K` completo `(0.8*facing-sign, -0.6)` cuando `d = 0`. Los eventos simultáneos
+de golpe cuerpo a cuerpo y granada se resuelven juntos en una sola llamada a
+`combat/resolve-hits`, compartiendo el porcentaje final del tick del objetivo
+con independencia del orden de iteración. Canvas dibuja cada granada activa como
+un círculo neutro de radio `6` (relleno `#f2f2f2`, trazo `#9c9c9c`) y la fila
+persistente del HUD muestra «R lista» o «R en N s».
 
-Protected (spawn-protected or dashing) opponents still physically trigger
-detonation on contact without receiving hit effects, while owners never trigger
-or take damage from their own grenade. Each detonation calls
-`combat/radial-blast-event` against the post-movement snapshot with an inclusive
-`100` px center-to-center radius (no platform occlusion), adding `+35`
-percentage points and radial upward-bias impulse
-`normalize(dx, dy - 0.35*d) * (300 + 4P) * (1 - 0.4 * d / 100)`, with full-`K`
-`(0.8*facing-sign, -0.6)` fallback at `d = 0`. Simultaneous melee and grenade
-events resolve together in one `combat/resolve-hits` call, sharing the target's
-final tick percentage independent of iteration order. Canvas draws each live
-grenade as a neutral radius-`6` circle (`#f2f2f2` fill, `#9c9c9c` stroke) and
-the retained HUD row displays «R lista» or «R en N s».
+## Carga de Nova
 
-## Nova charge
+Cada jugador en el ámbito de la partida comienza con `:nova-charge 0`
+(`[0, 100]`, validado en `protocol/snapshot-message?` y exigido en `0` durante
+`:waiting`). No existe ganancia pasiva con el paso del tiempo:
 
-Each match-scoped player starts with `:nova-charge 0` (`[0, 100]`, validated in
-`protocol/snapshot-message?` and required to be `0` in `:waiting`). There is no
-passive gain over time:
+- **Daño infligido (`combat/resolve-hits`):** `+0.5` de carga por punto de
+  porcentaje efectivamente infligido con golpe cuerpo a cuerpo o granada
+  (`#{:melee :grenade}`), con un tope de `+20` por cada evento único `:source-id`
+  (`+5` por objetivo de golpe cuerpo a cuerpo, `+17.5` por una granada de un
+  solo objetivo, `+20` por granadas de múltiples objetivos).
+- **Daño recibido (`combat/resolve-hits`):** `+0.2` de carga por punto de
+  porcentaje efectivamente recibido de golpe cuerpo a cuerpo o granada, con un
+  tope de `+5` por tick por víctima.
+- **Crédito por eliminación (`match/step`):** `+15` de carga por eliminación
+  acreditada por caída fuera de límites, incluidos los créditos otorgados a
+  contendientes que ya estén reapareciendo, siempre acotado a `[0, 100]`.
+- **Interacciones que no aportan carga:** los golpes bloqueados por `Q` siguen
+  sumando porcentaje y, por lo tanto, otorgan carga tanto por daño infligido
+  como por daño recibido. La recuperación con `E`, los fallos contra inmunidad
+  (protección de reaparición o Dash activo), el daño de la explosión de Nova,
+  las autocaídas, los abandonos, los ticks en espera/cuenta regresiva/finalizada
+  y el paso del tiempo otorgan cero carga.
 
-- **Damage dealt (`combat/resolve-hits`):** `+0.5` charge per percentage point
-  actually dealt by melee or grenade (`#{:melee :grenade}`), capped at `+20`
-  per unique `:source-id` event (`+5` per melee target, `+17.5` for a
-  single-target grenade, `+20` for multi-target grenades).
-- **Damage received (`combat/resolve-hits`):** `+0.2` charge per percentage
-  point actually received from melee or grenade, capped at `+5` per tick per
-  victim.
-- **Elimination credit (`match/step`):** `+15` charge per credited ring-out
-  elimination, including credits awarded to already-respawning contenders,
-  always clamped to `[0, 100]`.
-- **Non-contributing interactions:** `Q`-blocked hits still add percentage and
-  therefore grant both dealt and received charge. `E` healing, immune misses
-  (spawn protection or active dash), Nova blast damage, self-falls, forfeits,
-  waiting/countdown/finished ticks, and time passing grant zero charge.
+`:nova-charge` pertenece a la sesión de partida y no al cuerpo físico:
+`step-respawn` la conserva ante la pérdida de vidas, mientras que los inicios de
+partida nuevos, los reinicios de nueva partida y las conexiones nuevas (incluso
+reutilizando un color liberado) comienzan en `0`. Cada fila persistente de
+jugador muestra `client/nova-charge-label` («Nova N/100») y una barra neutra
+`.nova-bar` (`#101010` / `#484848` / `#f2f2f2`), actualizando los nodos del DOM
+solo cuando cambian los valores mostrados.
 
-`:nova-charge` belongs to the match session rather than the physical body:
-`step-respawn` preserves it across stock loss, while fresh match starts,
-rematch resets, and new connections (even reusing a freed color) start at `0`.
-Each retained player row displays `client/nova-charge-label` («Nova N/100») and
-a neutral `.nova-bar` meter (`#101010` / `#484848` / `#f2f2f2`), updating DOM
-nodes only when displayed values change.
+## Explosión de Nova (F)
 
-## Nova blast (F)
+Una pulsación nueva de F (`:nova? true`) tiene la máxima prioridad ofensiva
+(`:nova > :grenade > :melee`) en `combat/select-offensive-action` y solo se
+acepta para un cuerpo activo, desbloqueado, que no esté en Dash ni ya en
+preparación, y con `:nova-charge` exacto de `100` (nunca en cola). La aceptación
+consume `100` de inmediato (`:nova-charge 0`, sin enfriamiento separado), fija
+`:nova-windup-ticks-left 10` y termina cualquier protección de reaparición
+activa antes de la selección de objetivos del mismo tick; las solicitudes
+rechazadas conservan la carga y la protección de reaparición y permiten ejecutar
+`R` o un golpe cuerpo a cuerpo de menor prioridad.
 
-A fresh F press (`:nova? true`) uses the highest offensive priority
-(`:nova > :grenade > :melee`) in `combat/select-offensive-action` and is
-accepted only for an active, unlocked, non-dashing body not already in windup
-with exact `:nova-charge` `100` (never buffered). Acceptance consumes `100`
-immediately (`:nova-charge 0`, no separate cooldown), sets
-`:nova-windup-ticks-left 10`, and ends any active spawn protection before
-same-tick targeting; rejected requests preserve charge and spawn protection
-and allow lower-priority `R` or melee.
+Durante la preparación de `0.25` s (`10` ticks posteriores), continúan el
+movimiento horizontal normal, la gravedad, el movimiento recibido y los
+contactos con plataformas, mientras se descartan saltos, descensos a través de
+plataformas, golpes cuerpo a cuerpo, Dash y nuevas habilidades (Q, E, R, F). Los
+golpes entrantes suman porcentaje e impulso con normalidad sin cancelar la
+preparación. Una caída fuera de límites (incluso en el propio 10.º tick), la
+salida del jugador o la finalización de la partida cancelan
+`:nova-windup-ticks-left` a `0` sin detonación ni reembolso de carga;
+`protocol/snapshot-message?` exige cero preparaciones activas fuera de
+`:running`.
 
-During the `0.25` s (`10` later ticks) windup, normal horizontal movement,
-gravity, received motion, and platform contacts continue while jumps, drops,
-melee, dash, and new abilities (Q, E, R, F) are discarded. Incoming hits add
-percentage and impulse normally without cancelling windup. Ring-out (including
-on the 10th tick itself), player departure, or match finish cancels
-`:nova-windup-ticks-left` to `0` without detonation or charge refund;
-`protocol/snapshot-message?` requires zero live windups outside `:running`.
-
-On the 10th later tick after movement and ring-outs, an active surviving owner
-detonates once at its post-movement center via `combat/radial-blast-event`:
-inclusive `125` px center-to-center radius (no line-of-sight check, owner
-excluded), `+65` percentage points, and radial upward-bias impulse
-`normalize(dx, dy - 0.35*d) * (400 + 4P) * (1 - 0.4 * d / 125)` with full-`K`
-`(0.8*facing-sign, -0.6)` fallback at `d = 0`. Immunity (`spawn`/`dash`) and
-`Q` follow the shared `combat/resolve-hits` rules, and Nova blast damage grants
-zero damage-based charge to either side (later credited eliminations still award
-`+15`). Canvas draws an expanding neutral outline toward `125` px during windup,
-retained rows display the active windup state, and `#controls` includes F.
+En el 10.º tick posterior, tras el movimiento y las caídas fuera de límites, un
+propietario activo sobreviviente detona una sola vez desde su centro posterior
+al movimiento mediante `combat/radial-blast-event`: radio inclusivo de `125` px
+de centro a centro (sin comprobación de línea de visión y excluyendo al
+propietario), `+65` puntos de porcentaje e impulso radial con sesgo ascendente
+`normalize(dx, dy - 0.35*d) * (400 + 4P) * (1 - 0.4 * d / 125)` con respaldo de
+`K` completo `(0.8*facing-sign, -0.6)` cuando `d = 0`. La inmunidad
+(`spawn`/`dash`) y `Q` siguen las reglas compartidas de `combat/resolve-hits`, y
+el daño de la explosión de Nova no otorga carga basada en daño a ninguna de las partes (las eliminaciones acreditadas posteriormente siguen otorgando
+`+15`). Canvas dibuja un contorno neutro en expansión hacia `125` px durante la
+preparación, las filas persistentes muestran el estado activo de preparación y
+`#controls` incluye F.
