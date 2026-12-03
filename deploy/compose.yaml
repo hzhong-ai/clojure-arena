@@ -1,6 +1,10 @@
+name: clojure-arena
+
 services:
   arena:
-    build: .
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
     image: clojure-arena:local
     restart: unless-stopped
     expose:

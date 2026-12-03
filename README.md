@@ -1,78 +1,85 @@
 # Clojure Arena
 
-A browser platform fighter for two to four connected players, built with
-Clojure, ClojureScript and immutable shared simulation. The core route
-(checkpoints 01–70), ability intention capture (71), Dash (72), Antiknockback
-(74), percentage recovery (75), unified multi-source combat (76), Impulse grenade
-flight, swept contacts and detonations (77–78), ring-out attribution (79),
-match-scoped Nova charge (80), Nova windup and radial blast (81) and
-main-platform ledge capture, hang and two-stage climb (82–83), monochrome
-cue harmonization (84), retained ability HUD consolidation (85), multiplayer
-ability/ledge/attribution verification (86) and final documentation (87) are
-complete (86/87; 73 skipped). Each checkpoint has one Conventional Commit.
+Juego de plataformas y pelea en el navegador para 2–4 jugadores conectados, escrito en Clojure (servidor autoritativo en la JVM) y ClojureScript (cliente en Canvas) con simulación inmutable compartida (`.cljc`). Proyecto final del curso de Lenguajes de Programación.
 
-## Play
+## Ejecutar en Ubuntu
 
-Requires Java 21+, Clojure CLI, Node 22+, pnpm 12.17.0 and just.
+Pasos para Ubuntu 22.04 / 24.04:
+
+1. Instalar Java 21+ y herramientas base:
+   ```sh
+   sudo apt update && sudo apt install -y openjdk-21-jdk curl git rlwrap bash
+   ```
+2. Instalar Clojure CLI (instalador oficial):
+   ```sh
+   curl -L -O https://github.com/clojure/brew-install/releases/latest/download/linux-install.sh && chmod +x linux-install.sh && sudo ./linux-install.sh && rm -f linux-install.sh
+   ```
+3. Instalar Node.js 22+ (NodeSource):
+   ```sh
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
+   ```
+4. Instalar pnpm 12.17.0 (fijado en `package.json`):
+   ```sh
+   sudo npm install --global pnpm@12.17.0
+   ```
+5. Instalar `just` (instalador oficial):
+   ```sh
+   curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | sudo bash -s -- --to /usr/local/bin
+   ```
+6. Clonar el repositorio, compilar el cliente e iniciar el servidor:
+   ```sh
+   git clone https://github.com/nowuX/clojure-arena.git
+   cd clojure-arena
+   just setup
+   just build
+   just server 127.0.0.1 8082
+   ```
+7. Abrir `http://127.0.0.1:8082/` en dos pestañas o navegadores (2–4 jugadores; un quinto es rechazado y con uno solo espera a un segundo jugador). Para otros dispositivos en la red, ejecutar `just server 0.0.0.0 8082` y abrir `http://<IP-del-equipo>:8082/`.
+
+## Con Docker (opcional)
 
 ```sh
-just setup
-just build
-just server 127.0.0.1 8082
+docker build -f deploy/Dockerfile -t clojure-arena .
+docker run --rm -p 8082:8082 clojure-arena
 ```
 
-Open http://127.0.0.1:8082/ in two browser pages on the service host. Each
-accepted connection owns a unique ID/color; a fifth is rejected. A single
-connection waits for a second player. For Tailscale, watched development and
-offline play, see [Development](docs/development.md).
+Abrir `http://127.0.0.1:8082/`. El archivo [deploy/compose.yaml](deploy/compose.yaml) está preparado para un servidor con una red externa `proxy`.
 
-A/D moves, fresh W presses jump and air-jump, S drops through a semisolid,
-and a primary click inside the arena strikes. Wait for the first landing to
-move. The neutral **Tú** marker identifies your player.
+## Controles
 
-Matches use three stocks, accumulating knockback percentages, three-second
-respawns, two-second protection, a three-minute clock and automatic rematches.
-The server owns shared physics and results. Disconnected play uses a separate
-local sandbox; the connection status shows mode, endpoint and known errors.
-UI and platforms are monochrome; only player bodies and identity swatches use
-color. Shift performs a Dash: 80 px in 0.2 s with brief hit immunity and a
-2.5 s wait. Q blocks new knockback for 5 s (hits still add percentage) with a
-10 s wait. E cuts the current percentage by 30 % with a 12 s wait. R launches
-an Impulse grenade (13 s wait, clearing spawn protection) that sweeps surfaces
-and opponents and detonates radial blasts (+35 %). Ring-outs within 8 s of an
-opponent hit credit eliminations alongside self-falls without changing victory
-ranking, and melee/grenade damage and eliminations fill a match-scoped Nova
-charge meter (0–100). At 100 charge, F spends the meter to wind up for 0.25 s
-and detonate a 125 px radial Nova blast (+65 %, high knockback, zero damage
-charge); `:main` corners support bounded ledge capture, 40-tick hang, S/away
-release and two-stage W climb.
+| Entrada | Acción |
+| --- | --- |
+| `A` / `D` | Moverse |
+| `W` | Saltar / salto extra en el aire / subir desde un borde |
+| `S` | Bajar de una plataforma semisólida / soltar un borde |
+| Clic principal en la arena | Golpe |
+| `Shift` | Dash |
+| `Q` | Anti-empuje |
+| `E` | Reducir porcentaje (−30 %) |
+| `R` | Lanzar granada |
+| `F` | Nova (con carga en 100) |
 
-## Verify and inspect
+## Pruebas
 
-`just check` runs JVM tests, Node browser doubles and an isolated release build.
-Native appearance, focus and remote-device access require the manual checklists;
-an automated pass does not establish those results.
+- `just check`: pruebas JVM, pruebas Node y build optimizado aislado.
+- `just test-server`: pruebas del servidor y la simulación en la JVM.
+- `just test`: pruebas del cliente y la simulación en Node.
 
-- [Development and commands](docs/development.md)
-- [Game specification and planned abilities](docs/game-specification.md)
-- [Simulation](docs/simulation.md), [combat](docs/combat.md) and [matches](docs/matches.md)
-- [Networking](docs/networking.md) and [architecture](docs/architecture.md)
-- [Language manual in Spanish](docs/language-guide.md)
-- [Local verification](docs/simulation-verification.md) and [multiplayer verification](docs/multiplayer-verification.md)
-- [Monochrome design system](docs/design-system.md)
-- [Implementation roadmap (86/87 complete)](docs/implementation-roadmap.md)
+## Documentación
 
-## License
+El manual del lenguaje está en español; la documentación técnica está en inglés.
 
-MIT. See [LICENSE](LICENSE).
+- [Manual de Clojure/ClojureScript](docs/language-guide.md)
+- [Especificación del juego](docs/game-specification.md)
+- [Arquitectura](docs/architecture.md)
+- [Simulación](docs/simulation.md)
+- [Combate](docs/combat.md)
+- [Partidas](docs/matches.md)
+- [Red y protocolo](docs/networking.md)
+- [Desarrollo y comandos](docs/development.md)
+- [Sistema de diseño](docs/design-system.md)
+- [Hoja de ruta de implementación](docs/implementation-roadmap.md)
 
-## Legal
+## Licencia
 
-Clojure Arena is an original, independent project. It is not affiliated with,
-endorsed by or connected to Nintendo or any other publisher, and it ships no
-third-party characters, artwork, music or other assets: every visual is
-monochrome geometry drawn at runtime by the included code. All trademarks
-remain the property of their owners and, where mentioned, are used only for
-identification. See [NOTICE](NOTICE) for the full statement. The software is
-provided "as is", without warranty of any kind, and the author accepts no
-liability arising from its use.
+MIT; ver [LICENSE](LICENSE). Proyecto original e independiente sin afiliación con ninguna editorial ni titular de marcas; ver [NOTICE](NOTICE).

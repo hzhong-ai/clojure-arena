@@ -8,8 +8,8 @@ recovery, monochrome consolidation, verification, and guides, with 73 skipped)
 are complete. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
-[game specification](game-specification.md), [design system](design-system.md),
-and [working instructions](../AGENTS.md) before implementing checkpoint 01.
+[game specification](game-specification.md) and [design system](design-system.md)
+before implementing checkpoint 01.
 
 The sequence is linear and its IDs are the canonical references. Milestones
 are ordered by dependencies: base physics, platforms, players, local combat,
