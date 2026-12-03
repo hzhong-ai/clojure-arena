@@ -2,14 +2,10 @@
 
 ## Status and scope
 
-**79 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
-Milestones 1–8), 71 (ability intentions), 72 (Dash), 74 (Antiknockback), 75
-(percentage recovery), 76 (unified combat), 77 (Impulse grenade launch), 78
-(swept grenade contacts and detonations), 79 (ring-out eliminations and
-self-falls attribution) and 80 (match-scoped Nova charge) are complete; 73
-(match-scoped timers) was skipped; checkpoints 81–87 (Nova blast, ledge
-recovery, and their monochrome presentation) are planned and pending. The
-target is a
+**86 of 87 checkpoints complete, 1 skipped.** Checkpoints 01–70 (core route,
+Milestones 1–8) and 71–87 (abilities, projectiles, attribution, Nova, ledge
+recovery, monochrome consolidation, verification, and guides, with 73 skipped)
+are complete. The target is a
 browser platform fighter with a local sandbox and one shared authoritative room
 for two to four connections. Read the
 [game specification](game-specification.md), [design system](design-system.md),
@@ -1212,7 +1208,7 @@ blast.
 
 ### 81 — Add Nova windup and radial blast
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Accept `F` only at exact `100` charge, consuming `100`
   immediately (no separate cooldown), with highest offensive priority (`F > R > melee`),
   ending existing spawn protection before targeting that tick. Run a `0.25` s (`10` later
@@ -1241,7 +1237,7 @@ recovery on `:main` without enabling stalling.
 
 ### 82 — Capture and hang on main-platform ledges
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Introduce pure `ledge.cljc` for `:main` upper corners `(170,
   280)` and `(630, 280)` only (no semisolid or underside grabs). Require active unlocked
   state, `vy >= 0`, no dash/Nova windup/drop exception, available grab allowance (one
@@ -1268,7 +1264,7 @@ recovery on `:main` without enabling stalling.
 
 ### 83 — Add two-stage ledge climb and release rules
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Fresh `S` (priority over `W`) or held movement away releases a
   hanging body from the anchor with `vy = 0` and resumes gravity, taking the first slot of
   the locomotion order (ledge release/climb, `S` drop, `W` jump, dash). Fresh `W` starts a
@@ -1297,7 +1293,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 84 — Harmonize monochrome ability, projectile, and ledge cues
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Review every Canvas cue added in 72–83 as one set: use only the
   neutral tokens (`#f2f2f2`/`#b3b3b3`/`#9c9c9c`), keep combined states readable (dash,
   `Q`, spawn protection, Nova windup, ledge, and `Tú` on one body; overlapping players and
@@ -1313,7 +1309,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 85 — Consolidate the retained ability HUD and responsive layout
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Review the retained-row fields added in 72–83 together
   (`Shift`/`Q`/`E`/`R` readiness and cooldowns, `Q` remaining seconds, Dash/Nova
   windup/ledge state, Nova charge bar, eliminations/self-falls) and the attribution
@@ -1330,7 +1326,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 86 — Verify multiplayer abilities, ledge recovery, and attribution
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Consolidate JVM room/agent/WebSocket and Node client integration
   regressions covering every acceptance criterion in `docs/game-specification.md`:
   cooldown boundaries and nonrepeating keys, cooldown reset on respawn and pause outside
@@ -1349,7 +1345,7 @@ end-to-end multiplayer behavior, and finish the guides.
 
 ### 87 — Document abilities, ledge recovery, and trial-balance checks
 
-- **Status:** Pending.
+- **Status:** Complete.
 - **Implement / result:** Consolidate the topical guides updated in 71–85
   (`docs/combat.md`, `docs/simulation.md`, `docs/matches.md`, `docs/networking.md`,
   `docs/architecture.md`, `docs/design-system.md`) and update `README.md`,

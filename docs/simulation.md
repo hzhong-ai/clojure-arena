@@ -236,3 +236,44 @@ The local sandbox steps the same rules on every local tick.
 
 Canvas draws two short neutral streaks behind a dashing body, and each panel row
 shows «Dash listo», «Dash activo» or «Dash en N s» with rounded-up seconds.
+
+## Main-platform ledge capture and hang
+
+`src/clojure_arena/ledge.cljc` models capture and hanging on the two upper
+corners of `:main`, `(170, 280)` and `(630, 280)` (no semisolid or underside
+grabs). Capture requires an active, unlocked body (`not :spawn-locked?`),
+nonascending motion (`vy >= 0`), `:ledge-grab-available? true`, no active dash,
+no Nova windup, no drop-through exception, and neutral or toward-platform
+horizontal input (holding away prevents capture).
+
+`ledge/sweep-capture` evaluates the collision-resolved outside trajectory
+`:segments` from `collide-platforms-with-segments` before ring-out checks,
+requiring center-to-corner distance `<= 32` px, `top <= y <= top + 32`, and
+`x <= left - radius` / `x >= right + radius`. The earliest eligible capture
+truncates remaining travel, anchors at `(154, 296)` (left) or `(646, 296)`
+(right), clears velocity and received motion, sets `:ledge-side`,
+`:ledge-hang-ticks-left 40`, and `:ledge-grab-available? false`, and suspends
+gravity.
+
+While hanging, melee and new abilities are rejected, existing timers and
+attribution history continue, and no immunity, healing, or air jump is granted.
+Hanging expires after `40` later ticks, releasing from the anchor with
+`vy = 0` and resuming gravity. Fresh `S` (priority over `W`) or held movement
+away releases a hanging body from the anchor with `vy = 0` and resumes gravity,
+taking the first slot of the locomotion order (ledge release/climb, `S` drop,
+`W` jump, dash).
+
+Fresh `W` while hanging starts a `0.20` s (`8`-tick) two-stage climb (`0.10` s
+up outside the side, `0.10` s across at supported-top height) finishing at
+`(186, 264)` or `(614, 264)` only when `ledge/climb-path-clear?` confirms both
+path and destination are clear of `:solid` obstacles (blocked climbs keep
+hanging on their original hang deadline, whereas a started climb finishes even
+if the hang deadline would have expired mid-climb). Completion acts as a real
+supported top landing, restoring `:air-jumps-left 1` and
+`:ledge-grab-available? true`. During a climb, `S` or held away cancels before
+advancing that tick's step, releasing from the current position without snapping
+back, clearing voluntary motion, and resuming normal physics. Climbing rejects
+melee and new abilities and remains vulnerable; an unblocked hit releases hang
+or climb and applies normal percentage/impulse, whereas a `Q`-blocked impulse
+retains the ledge state. Only a supported top landing, respawn, or ring-out
+restores `:ledge-grab-available? true`; match finish clears active ledge state.

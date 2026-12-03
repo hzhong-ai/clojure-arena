@@ -1,6 +1,7 @@
 (ns clojure-arena.match
   (:require [clojure-arena.combat :as combat]
             [clojure-arena.game :as game]
+            [clojure-arena.ledge :as ledge]
             [clojure-arena.projectile :as projectile]))
 
 (def countdown-duration 3)
@@ -79,12 +80,21 @@
        :winner-color (:color winner)
        :standings standings})))
 
+(defn- cancel-active-states [players]
+  (into {}
+        (map (fn [[player-id player]]
+               [player-id (-> player
+                              (assoc :nova-windup-ticks-left 0)
+                              ledge/clear-ledge-state)]))
+        players))
+
 (defn- finish-if-decided [world]
   (if (= :running (get-in world [:match :phase]))
     (if-let [result (result-for (get-in world [:match :contenders])
                                (get-in world [:match :time-seconds-left]))]
       (-> world
           (assoc :projectiles [])
+          (update :players cancel-active-states)
           (update :match assoc :phase :finished :result result
                   :intermission-seconds-left intermission-duration))
       world)

@@ -1,5 +1,6 @@
 (ns clojure-arena.client
   (:require [clojure-arena.game :as game]
+            [clojure-arena.ledge :as ledge]
             [clojure-arena.protocol :as protocol]
             [clojure-arena.transport :as transport]))
 
@@ -152,28 +153,30 @@
         (.fillRect context x y width height)))))
 
 (defn draw-player [canvas {:keys [x y radius color facing] :as player}]
-  (let [context (.getContext canvas "2d")]
-    (set! (.-fillStyle context) color)
-    (.beginPath context)
-    (.arc context x y radius 0 (* 2 js/Math.PI))
-    (.fill context)
-    (set! (.-fillStyle context) "#f2f2f2")
-    (.beginPath context)
-    (.arc context (+ x (* radius (if (= facing :left) -0.5 0.5)))
-          y 3 0 (* 2 js/Math.PI))
-    (.fill context)
-    (when (game/protected-player? player)
-      (let [previous-stroke (.-strokeStyle context)
-            previous-width (.-lineWidth context)]
-        (try
-          (set! (.-strokeStyle context) "#f2f2f2")
-          (set! (.-lineWidth context) 2)
-          (.beginPath context)
-          (.arc context x y (+ radius 5) 0 (* 2 js/Math.PI))
-          (.stroke context)
-          (finally
-            (set! (.-strokeStyle context) previous-stroke)
-            (set! (.-lineWidth context) previous-width)))))))
+  (let [context (.getContext canvas "2d")
+        previous-fill (.-fillStyle context)
+        previous-stroke (.-strokeStyle context)
+        previous-width (.-lineWidth context)]
+    (try
+      (set! (.-fillStyle context) color)
+      (.beginPath context)
+      (.arc context x y radius 0 (* 2 js/Math.PI))
+      (.fill context)
+      (set! (.-fillStyle context) "#f2f2f2")
+      (.beginPath context)
+      (.arc context (+ x (* radius (if (= facing :left) -0.5 0.5)))
+            y 3 0 (* 2 js/Math.PI))
+      (.fill context)
+      (when (game/protected-player? player)
+        (set! (.-strokeStyle context) "#f2f2f2")
+        (set! (.-lineWidth context) 2)
+        (.beginPath context)
+        (.arc context x y (+ radius 5) 0 (* 2 js/Math.PI))
+        (.stroke context))
+      (finally
+        (set! (.-fillStyle context) previous-fill)
+        (set! (.-strokeStyle context) previous-stroke)
+        (set! (.-lineWidth context) previous-width)))))
 
 (defn draw-dash-cue
   "Draws neutral trailing streaks while dash immunity is active."
@@ -262,6 +265,66 @@
         (set! (.-strokeStyle context) previous-stroke)
         (set! (.-lineWidth context) previous-width)))))
 
+(defn draw-nova-windup-cue
+  "Draws an expanding neutral outline toward 125 px while Nova winds up."
+  [canvas {:keys [x y radius nova-windup-ticks-left]}]
+  (let [ticks-left (or nova-windup-ticks-left 0)]
+    (when (pos? ticks-left)
+      (let [context (.getContext canvas "2d")
+            previous-stroke (.-strokeStyle context)
+            previous-width (.-lineWidth context)
+            progress (max 0 (min 1 (/ (- (inc game/nova-windup-ticks) ticks-left)
+                                      game/nova-windup-ticks)))
+            start-radius (or radius 16)
+            outline-radius (+ start-radius (* (- game/nova-blast-radius start-radius) progress))]
+        (try
+          (set! (.-strokeStyle context) "#f2f2f2")
+          (set! (.-lineWidth context) 2)
+          (.beginPath context)
+          (.arc context x y outline-radius 0 (* 2 js/Math.PI))
+          (.stroke context)
+          (finally
+            (set! (.-strokeStyle context) previous-stroke)
+            (set! (.-lineWidth context) previous-width)))))))
+
+(defn draw-ledge-cue
+  "Draws a neutral monochrome hang or climb indicator on the main-platform corner and body edge."
+  [canvas platforms {:keys [x y radius ledge-side] :as player}]
+  (when (ledge/on-ledge? player)
+    (let [context (.getContext canvas "2d")
+          previous-stroke (.-strokeStyle context)
+          previous-width (.-lineWidth context)
+          side-sign (if (= ledge-side :left) 1 -1)
+          body-radius (or radius 16)
+          edge-x (+ x (* side-sign body-radius))
+          main (ledge/main-platform platforms)
+          corner (ledge/corner-position main ledge-side)
+          dest (when (ledge/climbing? player)
+                 (ledge/climb-destination main ledge-side body-radius))]
+      (try
+        (set! (.-strokeStyle context) "#f2f2f2")
+        (set! (.-lineWidth context) 2)
+        (.beginPath context)
+        (if corner
+          (do
+            (if dest
+              (do
+                (.moveTo context x y)
+                (.lineTo context (:x dest) (:y dest)))
+              (do
+                (.moveTo context edge-x y)
+                (.lineTo context (:x corner) (:y corner))))
+            (.moveTo context (:x corner) (+ (:y corner) 8))
+            (.lineTo context (:x corner) (:y corner))
+            (.lineTo context (+ (:x corner) (* side-sign 8)) (:y corner)))
+          (do
+            (.moveTo context edge-x (- y 6))
+            (.lineTo context edge-x (+ y 6))))
+        (.stroke context)
+        (finally
+          (set! (.-strokeStyle context) previous-stroke)
+          (set! (.-lineWidth context) previous-width))))))
+
 (defn draw-world [canvas {:keys [platforms players projectiles match]}]
   (let [controlled-id (controlled-player-id)]
     (draw-background canvas)
@@ -269,7 +332,9 @@
     (doseq [[player-id player] players
             :when (drawable-player? match player-id player)]
       (draw-dash-cue canvas player)
+      (draw-nova-windup-cue canvas player)
       (draw-player canvas player)
+      (draw-ledge-cue canvas platforms player)
       (draw-antiknockback-cue canvas player)
       (when (= player-id controlled-id)
         (draw-controlled-player-label canvas player)))
@@ -278,9 +343,15 @@
 
 (defn player-state-label [player]
   (case (:lifecycle player :active)
-    :active (str "Activo" (when (game/protected-player? player)
-                             (str " · Protegido "
-                                  (js/Math.ceil (:protection-seconds-left player)) " s")))
+    :active (str (cond
+                   (ledge/climbing? player) "Escalando"
+                   (ledge/hanging? player) "Colgado"
+                   :else "Activo")
+                 (when (pos? (:nova-windup-ticks-left player 0))
+                   " · Cargando Nova")
+                 (when (game/protected-player? player)
+                   (str " · Protegido "
+                        (js/Math.ceil (:protection-seconds-left player)) " s")))
     :respawning (str "Reapareciendo en " (js/Math.ceil (:respawn-seconds-left player 0)) " s")
     :eliminated "Eliminado"
     :waiting "Esperando próxima partida"

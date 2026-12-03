@@ -3,6 +3,7 @@
             [cljs.test :refer-macros [deftest is testing use-fixtures]]
             [clojure-arena.client :as client]
             [clojure-arena.game :as game]
+            [clojure-arena.hud-test-support :as hud]
             [clojure-arena.match :as match]
             [clojure-arena.protocol :as protocol]
             [clojure-arena.transport :as transport]))
@@ -885,3 +886,80 @@
         "admission flushes one exact input with every captured intention")
     (is (= protocol/neutral-input (client/read-inputs))
         "admission clears local requests captured before the session was accepted")))
+
+(deftest ledge-w-s-and-ability-keydowns-are-nonrepeating-and-clear-on-blur
+  (let [{:keys [socket]} (start-networked-session! (match-helpers/running-world game/initial-world))]
+    (admit-client-socket! socket)
+    (doseq [[code field] [["KeyW" :jump?] ["KeyS" :drop?]]]
+      (dispatch-key! "keydown" code)
+      (is (= (assoc protocol/neutral-input field true) (last (sent-inputs socket))))
+      (let [count-before (count (sent-inputs socket))]
+        (dispatch-key! "keydown" code true)
+        (dispatch-key! "keydown" code)
+        (is (= count-before (count (sent-inputs socket)))
+            (str code " autorepeat and held presses send nothing new")))
+      (dispatch-key! "keyup" code))
+    (doseq [code ["KeyQ" "KeyE" "KeyR" "KeyF"]]
+      (dispatch-key! "keydown" code)
+      (let [count-before (count (sent-inputs socket))]
+        (dispatch-key! "keydown" code true)
+        (is (= count-before (count (sent-inputs socket))))))
+    (dispatch-blur!)
+    (is (= protocol/neutral-input (last (sent-inputs socket))))
+    (is (= protocol/neutral-input (client/read-inputs)))))
+
+(deftest authoritative-snapshots-render-identically-and-keep-hud-zero-write-retention
+  (let [base-world (-> (match-helpers/running-world game/initial-world)
+                       (assoc-in [:players :player-1]
+                                 (assoc (game/make-player "#22d3ee" 154 296)
+                                        :spawn-locked? false
+                                        :dash-cooldown-left 2.4
+                                        :antiknockback-seconds-left 4.4
+                                        :recover-cooldown-left 11.4
+                                        :grenade-cooldown-left 12.4
+                                        :nova-charge 45.5
+                                        :ledge-side :left
+                                        :ledge-hang-ticks-left 35))
+                       (assoc-in [:players :player-2]
+                                 (assoc (game/make-player "#e11d48" 614 264)
+                                        :spawn-locked? false
+                                        :nova-windup-ticks-left 6
+                                        :ledge-side :right
+                                        :ledge-climb-ticks-left 4))
+                       (assoc-in [:match :contenders :player-1] {:eliminations 2 :self-falls 1})
+                       (assoc-in [:match :contenders :player-2] {:eliminations 1 :self-falls 0}))
+        fractional-world (-> base-world
+                             (assoc-in [:players :player-1 :x] 155)
+                             (assoc-in [:players :player-1 :dash-cooldown-left] 2.1)
+                             (assoc-in [:players :player-1 :antiknockback-seconds-left] 4.1)
+                             (assoc-in [:players :player-1 :recover-cooldown-left] 11.1)
+                             (assoc-in [:players :player-1 :grenade-cooldown-left] 12.1)
+                             (assoc-in [:players :player-1 :nova-charge] 45.54)
+                             (assoc-in [:players :player-1 :ledge-hang-ticks-left] 10)
+                             (assoc-in [:players :player-2 :nova-windup-ticks-left] 2)
+                             (assoc-in [:players :player-2 :ledge-climb-ticks-left] 1))
+        snapshot-text (fn [player-id]
+                        (let [dom (hud/make-dom)
+                              old-doc js/document]
+                          (swap! (:nodes dom) assoc
+                                 "status" (hud/make-node "p" (:counters dom))
+                                 "arena" (fixture-canvas))
+                          (set! (.-document js/globalThis) (:document dom))
+                          (try
+                            (let [{:keys [socket]} (start-networked-session! game/initial-world)]
+                              (admit-as! socket player-id (if (= player-id :player-1) :cyan :crimson))
+                              (receive-snapshot! socket 10 base-world)
+                              (client/render-match! @client/world)
+                              (let [p1-text (mapv #(.-textContent %) (vals (hud/row-fields (hud/row-for dom "player-1"))))
+                                    p2-text (mapv #(.-textContent %) (vals (hud/row-fields (hud/row-for dom "player-2"))))]
+                                (receive-snapshot! socket 11 fractional-world)
+                                (hud/reset-counters! (:counters dom))
+                                (client/render-match! @client/world)
+                                (is (= (zipmap hud/counter-keys (repeat 0)) @(:counters dom))
+                                    "movement and fractional ticks produce zero DOM writes")
+                                [p1-text p2-text]))
+                            (finally
+                              (client/stop!)
+                              (set! (.-document js/globalThis) old-doc)))))]
+    (is (= (snapshot-text :player-1) (snapshot-text :player-2))
+        "two clients render identical HUD row text from the same authoritative snapshot")))

@@ -4,10 +4,12 @@ A browser platform fighter for two to four connected players, built with
 Clojure, ClojureScript and immutable shared simulation. The core route
 (checkpoints 01–70), ability intention capture (71), Dash (72), Antiknockback
 (74), percentage recovery (75), unified multi-source combat (76), Impulse grenade
-flight, swept contacts and detonations (77–78), ring-out attribution (79) and
-match-scoped Nova charge (80) are complete (79/87; 73 skipped). Nova blast and
-ledge recovery (checkpoints 81–87) are planned and pending. Each checkpoint has
-one Conventional Commit.
+flight, swept contacts and detonations (77–78), ring-out attribution (79),
+match-scoped Nova charge (80), Nova windup and radial blast (81) and
+main-platform ledge capture, hang and two-stage climb (82–83), monochrome
+cue harmonization (84), retained ability HUD consolidation (85), multiplayer
+ability/ledge/attribution verification (86) and final documentation (87) are
+complete (86/87; 73 skipped). Each checkpoint has one Conventional Commit.
 
 ## Play
 
@@ -40,9 +42,10 @@ an Impulse grenade (13 s wait, clearing spawn protection) that sweeps surfaces
 and opponents and detonates radial blasts (+35 %). Ring-outs within 8 s of an
 opponent hit credit eliminations alongside self-falls without changing victory
 ranking, and melee/grenade damage and eliminations fill a match-scoped Nova
-charge meter (0–100). F is captured and validated as an intention without
-gameplay effects yet; Nova blast and ledge recovery are planned in checkpoints
-81–87.
+charge meter (0–100). At 100 charge, F spends the meter to wind up for 0.25 s
+and detonate a 125 px radial Nova blast (+65 %, high knockback, zero damage
+charge); `:main` corners support bounded ledge capture, 40-tick hang, S/away
+release and two-stage W climb.
 
 ## Verify and inspect
 
@@ -57,7 +60,7 @@ an automated pass does not establish those results.
 - [Language manual in Spanish](docs/language-guide.md)
 - [Local verification](docs/simulation-verification.md) and [multiplayer verification](docs/multiplayer-verification.md)
 - [Monochrome design system](docs/design-system.md)
-- [Implementation roadmap (79/87 complete)](docs/implementation-roadmap.md)
+- [Implementation roadmap (86/87 complete)](docs/implementation-roadmap.md)
 
 ## License
 

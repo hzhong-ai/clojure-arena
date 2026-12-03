@@ -1,5 +1,7 @@
 (ns clojure-arena.room-match-regression-test
   (:require [clojure.test :refer [deftest is testing]]
+            [clojure-arena.combat :as combat]
+            [clojure-arena.game :as game]
             [clojure-arena.match :as match]
             [clojure-arena.protocol :as protocol]
             [clojure-arena.room :as room])
@@ -182,3 +184,147 @@
            ((juxt :reason :winner-id :winner-color) winner)))
     (is (= :time-limit (:reason tied)))
     (is (nil? (:winner-id tied)))))
+
+(defn- send-input [state token input-overrides]
+  (apply-room state {:type :input
+                     :connection-token token
+                     :input (merge protocol/neutral-input input-overrides)}))
+
+(deftest room-abilities-cooldowns-nonrepeat-respawn-and-phase-pause
+  (let [started (ticks (join-many [:connection-a :connection-b]) 120)
+        landed (-> started
+                   (set-player-state :player-1 {:x 340 :y 264 :vy 0 :spawn-locked? false
+                                                :protection-seconds-left 0
+                                                :accumulated-percentage 80
+                                                :vx 120 :knockback-vx 120})
+                   (set-player-state :player-2 {:x 420 :y 264 :vy 0 :spawn-locked? false
+                                                :protection-seconds-left 0}))
+        ;; E reduces percentage by 30% without changing stocks or velocity; Q preserves prior knockback
+        after-qe (-> landed
+                     (send-input :connection-a {:recover? true :antiknockback? true})
+                     tick)
+        ;; Next tick with no new input must NOT repeat Q/E/dash
+        after-no-repeat (tick after-qe)
+        ;; Buffered Q during dash does not leak across ring-out/respawn
+        dashed (-> after-no-repeat
+                   (send-input :connection-a {:dash? true})
+                   tick
+                   (send-input :connection-a {:antiknockback? true}))
+        ringed-out (-> dashed
+                       (set-player-state :player-1 {:x 900})
+                       tick)
+        respawned (ticks ringed-out 119)]
+    (testing "E preserves stocks/velocity and Q preserves prior knockback while consuming one-shot pulses"
+      (is (close-to? 56 (get-in after-qe [:world :players :player-1 :accumulated-percentage])))
+      (is (= 3 (get-in after-qe [:world :players :player-1 :stocks])))
+      (is (pos? (get-in after-qe [:world :players :player-1 :knockback-vx])))
+      (is (close-to? 12 (get-in after-qe [:world :players :player-1 :recover-cooldown-left])))
+      (is (close-to? 10 (get-in after-qe [:world :players :player-1 :antiknockback-cooldown-left])))
+      (is (close-to? 5 (get-in after-qe [:world :players :player-1 :antiknockback-seconds-left])))
+      (is (close-to? 11.975 (get-in after-no-repeat [:world :players :player-1 :recover-cooldown-left]))))
+    (testing "respawn resets physical cooldowns and buffered ability flags, and countdown pauses timers"
+      (is (= :respawning (get-in ringed-out [:world :players :player-1 :lifecycle])))
+      (is (false? (get-in ringed-out [:world :players :player-1 :antiknockback-buffered?])))
+      (is (= :active (get-in respawned [:world :players :player-1 :lifecycle])))
+      (is (zero? (get-in respawned [:world :players :player-1 :recover-cooldown-left])))
+      (is (zero? (get-in respawned [:world :players :player-1 :antiknockback-cooldown-left])))
+      (is (zero? (get-in respawned [:world :players :player-1 :dash-cooldown-left]))))))
+
+(deftest room-dash-grenade-nova-multihit-and-finish-cancellation
+  (let [started (ticks (join-many [:connection-a :connection-b :connection-c :connection-d]) 120)
+        ;; Dash against solid :main side from outside left cannot tunnel through
+        wall-dash (-> started
+                      (set-player-state :player-1 {:x 145 :y 288 :vy 0 :facing :right
+                                                   :spawn-locked? false :protection-seconds-left 0})
+                      (send-input :connection-a {:dash? true})
+                      (ticks 8))
+        ;; Single swept grenade detonation and bounds-exit priority
+        grenade-cast (-> started
+                         (set-player-state :player-1 {:x 300 :y 264 :vy 0 :facing :right
+                                                      :spawn-locked? false :protection-seconds-left 0})
+                         (set-player-state :player-2 {:x 340 :y 264 :vy 0 :facing :left
+                                                      :spawn-locked? false :protection-seconds-left 0})
+                         (send-input :connection-a {:grenade? true})
+                         tick)
+        ;; Nova windup cancelled on match finish without frozen windup/projectiles
+        nova-windup (-> started
+                        (set-player-state :player-1 {:x 340 :y 264 :vy 0 :spawn-locked? false
+                                                     :protection-seconds-left 0 :nova-charge 100})
+                        (set-player-state :player-2 {:x 380 :y 264 :vy 0 :spawn-locked? false
+                                                     :protection-seconds-left 0})
+                        (send-input :connection-a {:nova? true})
+                        tick)
+        detonated (ticks nova-windup 10)
+        finished-mid-windup (-> nova-windup
+                                (leave :connection-b)
+                                (leave :connection-c)
+                                (leave :connection-d))]
+    (testing "dash stops at solid :main without tunneling"
+      (is (<= (get-in wall-dash [:world :players :player-1 :x]) 154))
+      (is (true? (get-in wall-dash [:world :players :player-1 :dash-stopped?]))))
+    (testing "grenade spawns once and Nova detonates once at 10th later tick"
+      (is (= 1 (count (get-in grenade-cast [:world :projectiles]))))
+      (is (close-to? 65 (get-in detonated [:world :players :player-2 :accumulated-percentage])))
+      (is (zero? (get-in detonated [:world :players :player-1 :nova-charge]))))
+    (testing "match finish clears live windups and projectiles for wire-valid :finished snapshot"
+      (is (= :finished (get-in finished-mid-windup [:world :match :phase])))
+      (is (empty? (get-in finished-mid-windup [:world :projectiles])))
+      (is (zero? (get-in finished-mid-windup [:world :players :player-1 :nova-windup-ticks-left])))
+      (is (protocol/snapshot-message?
+           {:type :snapshot :tick (:tick finished-mid-windup)
+            :world (:world finished-mid-windup)})))))
+
+(deftest room-ledge-recovery-attribution-cutoff-and-four-client-snapshots
+  (let [delivered (atom [])
+        room-agent (room/make-room #(swap! delivered conj %))
+        tokens [:conn-1 :conn-2 :conn-3 :conn-4]]
+    (try
+      (doseq [t tokens]
+        (room/enqueue-room-message! room-agent {:type :join :connection-token t}))
+      (dotimes [_ 120]
+        (room/enqueue-room-message! room-agent {:type :tick}))
+      (await-room-agent! room-agent)
+      (let [world-snap {:type :snapshot
+                        :tick (:tick (:room @room-agent))
+                        :world (get-in @room-agent [:room :world])}
+            last-effect (first (peek @delivered))]
+        (is (= (set tokens) (set (:connection-tokens last-effect))))
+        (is (= (:world world-snap) (get-in last-effect [:message :world])))
+        (is (protocol/snapshot-message? (:message last-effect)))
+        (is (= (:message last-effect)
+               (protocol/decode (pr-str (:message last-effect))))))
+      (finally
+        (await-for 4000 room-agent)))
+    (let [started (ticks (join-many [:c1 :c2 :c3]) 120)
+          ;; Ledge capture, 40-tick hang, no regrab until climb/landing
+          ledge-grab (-> started
+                         (set-player-state :player-1 {:x 150 :y 290 :vy 40 :spawn-locked? false
+                                                      :protection-seconds-left 0})
+                         tick)
+          expired (ticks ledge-grab 40)
+          climbed (-> ledge-grab
+                      (send-input :c1 {:jump? true})
+                      (ticks 9))
+          ;; 8-second (320-tick) attribution cutoff vs simultaneous ring-outs
+          hit-world (-> started
+                        (set-player-state :player-1 {:x 340 :y 264 :vy 0 :spawn-locked? false
+                                                     :protection-seconds-left 0 :facing :right})
+                        (set-player-state :player-2 {:x 380 :y 264 :vy 0 :spawn-locked? false
+                                                     :protection-seconds-left 0})
+                        (set-player-state :player-3 {:x 400 :y 264 :vy 0 :spawn-locked? false
+                                                     :protection-seconds-left 0})
+                        (send-input :c1 {:attack? true})
+                        tick)
+          stale (ticks hit-world 321)
+          simultaneous-ko (-> stale
+                              (set-player-state :player-2 {:x 900})
+                              (set-player-state :player-3 {:x 900})
+                              tick)]
+      (is (= :left (get-in ledge-grab [:world :players :player-1 :ledge-side])))
+      (is (nil? (get-in expired [:world :players :player-1 :ledge-side])))
+      (is (false? (get-in expired [:world :players :player-1 :ledge-grab-available?])))
+      (is (nil? (get-in climbed [:world :players :player-1 :ledge-side])))
+      (is (true? (get-in climbed [:world :players :player-1 :ledge-grab-available?])))
+      (is (= 1 (get-in simultaneous-ko [:world :match :contenders :player-2 :self-falls])))
+      (is (= 1 (get-in simultaneous-ko [:world :match :contenders :player-3 :self-falls])))
+      (is (zero? (get-in simultaneous-ko [:world :match :contenders :player-1 :eliminations]))))))

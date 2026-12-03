@@ -1,6 +1,7 @@
 (ns clojure-arena.protocol
   (:require [clojure-arena.combat :as combat]
             [clojure-arena.game :as game]
+            [clojure-arena.ledge :as ledge]
             [clojure-arena.match :as match]
             [clojure-arena.projectile :as projectile]
             #?(:clj [clojure.edn :as edn]
@@ -26,7 +27,9 @@
                      :dash-ticks-left :dash-cooldown-left :dash-stopped?
                      :antiknockback-seconds-left :antiknockback-cooldown-left
                      :antiknockback-buffered? :recover-cooldown-left :recover-buffered?
-                     :grenade-cooldown-left :nova-charge
+                     :grenade-cooldown-left :nova-charge :nova-windup-ticks-left
+                     :ledge-side :ledge-hang-ticks-left :ledge-climb-ticks-left
+                     :ledge-grab-available?
                      :last-hit-by :last-hit-tick})
 (def projectile-fields #{:id :kind :owner-id :x :y :vx :vy :radius :lifetime-seconds-left})
 
@@ -139,10 +142,32 @@
          (<= 0 cooldown projectile/grenade-cooldown))))
 
 (defn- nova-state? [player]
-  (let [charge (:nova-charge player)]
+  (let [charge (:nova-charge player)
+        windup (:nova-windup-ticks-left player)]
     (and (finite-number? charge)
          (<= 0 charge combat/nova-charge-max)
-         (or (zero? charge) (not= :waiting (:lifecycle player))))))
+         (or (zero? charge) (not= :waiting (:lifecycle player)))
+         (safe-nonnegative-integer? windup)
+         (<= windup game/nova-windup-ticks)
+         (or (zero? windup) (= :active (:lifecycle player))))))
+
+(defn- ledge-state? [player]
+  (let [side (:ledge-side player)
+        hang-ticks (:ledge-hang-ticks-left player)
+        climb-ticks (:ledge-climb-ticks-left player)
+        grab-available? (:ledge-grab-available? player)]
+    (and (contains? #{nil :left :right} side)
+         (safe-nonnegative-integer? hang-ticks)
+         (<= hang-ticks ledge/hang-ticks)
+         (safe-nonnegative-integer? climb-ticks)
+         (<= climb-ticks ledge/climb-total-ticks)
+         (boolean? grab-available?)
+         (if (some? side)
+           (and (= :active (:lifecycle player))
+                (not grab-available?)
+                (or (pos? hang-ticks) (pos? climb-ticks))
+                (not (and (pos? hang-ticks) (pos? climb-ticks))))
+           (and (zero? hang-ticks) (zero? climb-ticks))))))
 
 (defn- player? [player semisolid-platform-ids]
   (let [drop-through-id (:drop-through-platform-id player)]
@@ -154,6 +179,7 @@
          (recover-state? player)
          (grenade-state? player)
          (nova-state? player)
+         (ledge-state? player)
          (every? finite-number?
                  (map player [:x :y :spawn-x :spawn-y :vx :vy :knockback-vx :knockback-vy
                               :melee-cooldown-left :accumulated-percentage
@@ -343,7 +369,9 @@
                 (and (every? #(projectile? % players match-state next-event-id) projectiles)
                      (= (count projectiles) (count (set (map :id projectiles))))
                      (= (count projectiles) (count (set (map :owner-id projectiles)))))
-                (empty? projectiles))))))
+                (and (empty? projectiles)
+                     (every? #(zero? (:nova-windup-ticks-left %)) (vals players))
+                     (every? #(nil? (:ledge-side %)) (vals players))))))))
 
 (defn decode [text]
   (let [reader #?(:clj (java.io.PushbackReader. (java.io.StringReader. text))

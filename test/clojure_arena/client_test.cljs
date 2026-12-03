@@ -914,3 +914,116 @@
                   client/draw-player (fn [_ _] nil)]
       (draw-scene canvas (assoc game/initial-world :players {} :projectiles [grenade])))
     (is (= [[422 152 6]] @arcs) "draw-world renders live projectiles")))
+
+(deftest draw-nova-windup-cue-expands-monochrome-outline-and-restores-canvas
+  (let [arcs (atom [])
+        strokes (atom [])
+        context #js {:strokeStyle "#123456" :lineWidth 4
+                     :beginPath (fn [])
+                     :arc (fn [x y radius _ _] (swap! arcs conj [x y radius]))}
+        _ (aset context "stroke" (fn [] (swap! strokes conj [(.-strokeStyle context) (.-lineWidth context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        player (game/make-player "#22d3ee" 200 180)]
+    (client/draw-nova-windup-cue canvas player)
+    (is (empty? @arcs) "idle players do not draw a windup outline")
+    (client/draw-nova-windup-cue canvas (assoc player :nova-windup-ticks-left 10))
+    (client/draw-nova-windup-cue canvas (assoc player :nova-windup-ticks-left 1))
+    (let [[[x1 y1 r1] [x2 y2 r2]] @arcs]
+      (is (= [200 180] [x1 y1]))
+      (is (= [200 180] [x2 y2]))
+      (is (< (:radius player) r1 r2))
+      (is (= game/nova-blast-radius r2)))
+    (is (= [["#f2f2f2" 2] ["#f2f2f2" 2]] @strokes))
+    (is (= "#123456" (.-strokeStyle context)))
+    (is (= 4 (.-lineWidth context)))
+    (is (= "Activo · Cargando Nova"
+           (client/player-state-label (assoc player :nova-windup-ticks-left 5))))))
+
+(deftest draw-ledge-cue-uses-neutral-tokens-and-restores-canvas
+  (let [lines (atom [])
+        strokes (atom [])
+        context #js {:strokeStyle "#123456" :lineWidth 4
+                     :beginPath (fn [])
+                     :moveTo (fn [x y] (swap! lines conj [:move x y]))
+                     :lineTo (fn [x y] (swap! lines conj [:line x y]))}
+        _ (aset context "stroke" (fn [] (swap! strokes conj [(.-strokeStyle context) (.-lineWidth context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        platforms (:platforms game/initial-world)
+        idle (game/make-player "#22d3ee" 154 296)
+        hanging (assoc idle :ledge-side :left :ledge-hang-ticks-left 40 :ledge-grab-available? false)]
+    (client/draw-ledge-cue canvas platforms idle)
+    (is (empty? @lines) "idle players do not draw a ledge cue")
+    (client/draw-ledge-cue canvas platforms hanging)
+    (is (some #{[:line 170 280]} @lines) "cue connects to the :main left corner")
+    (is (= [["#f2f2f2" 2]] @strokes))
+    (is (= "#123456" (.-strokeStyle context)))
+    (is (= 4 (.-lineWidth context)))
+    (is (= "Colgado" (client/player-state-label hanging)))
+    (reset! lines [])
+    (reset! strokes [])
+    (let [climbing (assoc idle :ledge-side :left :ledge-hang-ticks-left 0
+                          :ledge-climb-ticks-left 8 :ledge-grab-available? false)]
+      (client/draw-ledge-cue canvas platforms climbing)
+      (is (some #{[:line 186 264]} @lines) "climbing cue points to the climb destination")
+      (is (= [["#f2f2f2" 2]] @strokes))
+      (is (= "#123456" (.-strokeStyle context)))
+      (is (= 4 (.-lineWidth context)))
+      (is (= "Escalando" (client/player-state-label climbing))))))
+
+(deftest combined-monochrome-cues-stay-neutral-restore-canvas-and-skip-inactive-players
+  (let [events (atom [])
+        dash-pattern (atom [])
+        context #js {:fillStyle "#111111" :strokeStyle "#222222" :lineWidth 5
+                     :font "italic 10px monospace" :textAlign "right" :textBaseline "top"
+                     :getLineDash (fn [] (clj->js @dash-pattern))
+                     :setLineDash (fn [p]
+                                    (reset! dash-pattern (vec p))
+                                    (swap! events conj [:dash (vec p)]))
+                     :beginPath (fn [])
+                     :moveTo (fn [& _])
+                     :lineTo (fn [& _])
+                     :arc (fn [& _])
+                     :fillRect (fn [& _])
+                     :strokeRect (fn [& _])}
+        _ (aset context "fill" (fn [] (swap! events conj [:fill (.-fillStyle context)])))
+        _ (aset context "stroke" (fn [] (swap! events conj [:stroke (.-strokeStyle context) (.-lineWidth context)])))
+        _ (aset context "fillText" (fn [text & _] (swap! events conj [:text text (.-fillStyle context)])))
+        canvas #js {:width 800 :height 480 :getContext (fn [_] context)}
+        active-combined (assoc (game/make-player "#22d3ee" 154 296)
+                               :dash-ticks-left 2
+                               :nova-windup-ticks-left 5
+                               :protection-seconds-left 1.5
+                               :antiknockback-seconds-left 3
+                               :ledge-side :left
+                               :ledge-hang-ticks-left 20)
+        inactive-combined (assoc active-combined
+                                 :lifecycle :respawning
+                                 :respawn-seconds-left 1.5)
+        grenade {:id 1 :kind :grenade :owner-id :player-1
+                 :x 154 :y 296 :vx 0 :vy 0 :radius 6 :lifetime-seconds-left 1.0}
+        world (assoc game/initial-world
+                     :platforms []
+                     :players {:player-1 active-combined
+                               :player-2 inactive-combined}
+                     :projectiles [grenade])]
+    (with-redefs [client/draw-background (fn [_] nil)
+                  client/draw-platform (fn [_ _] nil)]
+      (draw-scene canvas world))
+    (is (= "#111111" (.-fillStyle context)))
+    (is (= "#222222" (.-strokeStyle context)))
+    (is (= 5 (.-lineWidth context)))
+    (is (= "italic 10px monospace" (.-font context)))
+    (is (= "right" (.-textAlign context)))
+    (is (= "top" (.-textBaseline context)))
+    (is (= [] @dash-pattern))
+    (let [fills (filter #(= :fill (first %)) @events)
+          strokes (filter #(= :stroke (first %)) @events)
+          texts (filter #(= :text (first %)) @events)
+          neutral? #{"#f2f2f2" "#b3b3b3" "#9c9c9c" "#484848"}]
+      (is (= 1 (count (filter #(= "#22d3ee" (second %)) fills)))
+          "only the single active player body uses hue")
+      (is (every? #(neutral? (second %)) strokes)
+          "all cue strokes use neutral monochrome tokens")
+      (is (= ["Tú" "#f2f2f2"] (rest (first texts))))
+      (is (= [:fill "#f2f2f2"] (last fills))
+          "projectile renders after all players"))))

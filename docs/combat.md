@@ -267,3 +267,33 @@ rematch resets, and new connections (even reusing a freed color) start at `0`.
 Each retained player row displays `client/nova-charge-label` («Nova N/100») and
 a neutral `.nova-bar` meter (`#101010` / `#484848` / `#f2f2f2`), updating DOM
 nodes only when displayed values change.
+
+## Nova blast (F)
+
+A fresh F press (`:nova? true`) uses the highest offensive priority
+(`:nova > :grenade > :melee`) in `combat/select-offensive-action` and is
+accepted only for an active, unlocked, non-dashing body not already in windup
+with exact `:nova-charge` `100` (never buffered). Acceptance consumes `100`
+immediately (`:nova-charge 0`, no separate cooldown), sets
+`:nova-windup-ticks-left 10`, and ends any active spawn protection before
+same-tick targeting; rejected requests preserve charge and spawn protection
+and allow lower-priority `R` or melee.
+
+During the `0.25` s (`10` later ticks) windup, normal horizontal movement,
+gravity, received motion, and platform contacts continue while jumps, drops,
+melee, dash, and new abilities (Q, E, R, F) are discarded. Incoming hits add
+percentage and impulse normally without cancelling windup. Ring-out (including
+on the 10th tick itself), player departure, or match finish cancels
+`:nova-windup-ticks-left` to `0` without detonation or charge refund;
+`protocol/snapshot-message?` requires zero live windups outside `:running`.
+
+On the 10th later tick after movement and ring-outs, an active surviving owner
+detonates once at its post-movement center via `combat/radial-blast-event`:
+inclusive `125` px center-to-center radius (no line-of-sight check, owner
+excluded), `+65` percentage points, and radial upward-bias impulse
+`normalize(dx, dy - 0.35*d) * (400 + 4P) * (1 - 0.4 * d / 125)` with full-`K`
+`(0.8*facing-sign, -0.6)` fallback at `d = 0`. Immunity (`spawn`/`dash`) and
+`Q` follow the shared `combat/resolve-hits` rules, and Nova blast damage grants
+zero damage-based charge to either side (later credited eliminations still award
+`+15`). Canvas draws an expanding neutral outline toward `125` px during windup,
+retained rows display the active windup state, and `#controls` includes F.

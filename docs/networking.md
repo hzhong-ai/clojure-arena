@@ -182,7 +182,13 @@ for active bodies), `:antiknockback-cooldown-left` (finite 0–10) and
 `:antiknockback-buffered?` (true only during an active dash). E state is
 `:recover-cooldown-left` (finite 0–12) and `:recover-buffered?` (true only
 during an active dash). Grenade state is `:grenade-cooldown-left` (finite 0–13).
-Nova charge is `:nova-charge` (finite 0–100, required to be `0` in `:waiting`).
+Nova charge is `:nova-charge` (finite 0–100, required to be `0` in `:waiting`)
+and windup is `:nova-windup-ticks-left` (integer 0–10, nonzero only for active
+bodies). Ledge state is `:ledge-side` (`nil`, `:left`, or `:right`),
+`:ledge-hang-ticks-left` (integer 0–40), `:ledge-climb-ticks-left` (integer
+0–8, mutually exclusive with hang ticks; both `0` when `:ledge-side` is `nil`
+or the body is inactive), and `:ledge-grab-available?` (boolean, `false` while
+on a ledge).
 Hit-attribution history is `:last-hit-by` and `:last-hit-tick` (either both
 `nil`, or a contender ID distinct from the victim with a nonnegative integer
 tick `<= :simulation-tick` on a non-waiting player).
@@ -195,8 +201,9 @@ socket retirement removes the body record and frees its color.
 
 The exact world fields are `:blast-bounds`, `:platforms`, `:players`,
 `:projectiles`, `:next-event-id` (positive safe integer) and `:match`.
-Live `:projectiles` must be empty outside `:running` (including `:waiting`,
-`:countdown` and `:finished`). In `:running`, each projectile has exact fields
+Live `:projectiles` must be empty, and live `:nova-windup-ticks-left` and
+`:ledge-side` states must be `0`/`nil`, outside `:running` (including
+`:waiting`, `:countdown` and `:finished`). In `:running`, each projectile has exact fields
 `:id` (positive safe integer strictly below `:next-event-id`), `:kind`
 (`:grenade`), `:owner-id` (active nonforfeited contender ID), finite `:x`, `:y`,
 `:vx`, `:vy`, `:radius` (`6`), and `:lifetime-seconds-left` (`0 < life <= 1.5`),
