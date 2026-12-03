@@ -67,9 +67,8 @@ Abrir `http://127.0.0.1:8082/`. El archivo [deploy/compose.yaml](deploy/compose.
 
 ## Documentación
 
-El manual del lenguaje está en español; la documentación técnica está en inglés.
+La especificación del juego está en español; el resto de la documentación técnica está en inglés.
 
-- [Manual de Clojure/ClojureScript](docs/language-guide.md)
 - [Especificación del juego](docs/game-specification.md)
 - [Arquitectura](docs/architecture.md)
 - [Simulación](docs/simulation.md)
