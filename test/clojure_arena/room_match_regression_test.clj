@@ -213,7 +213,11 @@
         ringed-out (-> dashed
                        (set-player-state :player-1 {:x 900})
                        tick)
-        respawned (ticks ringed-out 119)]
+        ;; Respawn completes on the 120th later tick (3 s at 40 Hz)
+        respawned (ticks ringed-out 120)
+        ;; A finished match freezes body cooldowns through intermission ticks
+        finished (leave after-no-repeat :connection-b)
+        finished-later (ticks finished 10)]
     (testing "E preserves stocks/velocity and Q preserves prior knockback while consuming one-shot pulses"
       (is (close-to? 56 (get-in after-qe [:world :players :player-1 :accumulated-percentage])))
       (is (= 3 (get-in after-qe [:world :players :player-1 :stocks])))
@@ -222,13 +226,19 @@
       (is (close-to? 10 (get-in after-qe [:world :players :player-1 :antiknockback-cooldown-left])))
       (is (close-to? 5 (get-in after-qe [:world :players :player-1 :antiknockback-seconds-left])))
       (is (close-to? 11.975 (get-in after-no-repeat [:world :players :player-1 :recover-cooldown-left]))))
-    (testing "respawn resets physical cooldowns and buffered ability flags, and countdown pauses timers"
+    (testing "respawn resets physical cooldowns and buffered ability flags"
       (is (= :respawning (get-in ringed-out [:world :players :player-1 :lifecycle])))
       (is (false? (get-in ringed-out [:world :players :player-1 :antiknockback-buffered?])))
       (is (= :active (get-in respawned [:world :players :player-1 :lifecycle])))
       (is (zero? (get-in respawned [:world :players :player-1 :recover-cooldown-left])))
       (is (zero? (get-in respawned [:world :players :player-1 :antiknockback-cooldown-left])))
-      (is (zero? (get-in respawned [:world :players :player-1 :dash-cooldown-left]))))))
+      (is (zero? (get-in respawned [:world :players :player-1 :dash-cooldown-left]))))
+    (testing "cooldowns pause outside running ticks"
+      (is (= :finished (get-in finished-later [:world :match :phase])))
+      (doseq [k [:recover-cooldown-left :antiknockback-cooldown-left
+                 :antiknockback-seconds-left]]
+        (is (= (get-in finished [:world :players :player-1 k])
+               (get-in finished-later [:world :players :player-1 k])))))))
 
 (deftest room-dash-grenade-nova-multihit-and-finish-cancellation
   (let [started (ticks (join-many [:connection-a :connection-b :connection-c :connection-d]) 120)

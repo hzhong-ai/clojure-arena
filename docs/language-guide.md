@@ -253,6 +253,13 @@ vacuidad; `seq` devuelve `nil` para una colección vacía.
 `(seq coll)` sirve como condición "hay algo", porque una colección vacía sería
 verdadera pero `nil` es falso.
 
+`subvec` devuelve el tramo de un vector entre un índice inicial incluido y uno
+final excluido, sin copiar los elementos:
+
+```clojure
+(subvec [:a :b :c :d] 1 3)               ; => [:b :c]
+```
+
 `into` con `map` y una función que devuelve parejas construye un mapa nuevo:
 
 ```clojure
@@ -360,6 +367,11 @@ números y considera iguales `184` y `184.0`; `not=` es la negación de `=`.
 `zero?`, `pos?` y `neg?` responden por el signo y se leen mejor que una
 comparación; `abs` se usa para tolerancias.
 
+En ClojureScript todos los números son decimales de JavaScript, así que
+`(= 2 2.0)` es `true`. El mismo código `.cljc` en la JVM devuelve `false`: una
+prueba que compara con `=` un valor que puede ser decimal pasa en un destino y
+falla en el otro. Para cantidades numéricas se usa `==` o una tolerancia.
+
 Para comparar decimales calculados se usa una diferencia menor que un umbral:
 
 ```clojure
@@ -399,8 +411,13 @@ la abreviatura con `%` como único argumento y `%1`, `%2` para varios.
 | `keep` | Transformar y descartar los `nil`. |
 | `reduce` | Combinar elementos con un acumulador. |
 | `reduce-kv` | Igual, pero recibe acumulador, clave y valor de un mapa. |
+| `reduced` | Terminar un `reduce` antes de tiempo con un valor final. |
+| `mapcat` | Transformar cada elemento en una colección y concatenarlas. |
+| `group-by` | Agrupar en un mapa por el valor que calcula una función. |
 | `sort-by` | Ordenar por el valor que calcula una función. |
 | `every?` | Comprobar que todos cumplen una condición. |
+| `not-any?` | Comprobar que ninguno cumple una condición. |
+| `map-indexed` | Transformar recibiendo también la posición de cada elemento. |
 | `frequencies` | Contar apariciones. |
 | `fnil` | Sustituir `nil` por un valor inicial antes de llamar. |
 
@@ -414,6 +431,45 @@ la abreviatura con `%` como único argumento y `%1`, `%2` para varios.
             :player-2 {:percentage 30}})                       ; => 50
 (frequencies [:right :left :right])                            ; => {:right 2 :left 1}
 (update {} :hits (fnil inc 0))                                 ; => {:hits 1}
+(mapcat (fn [x] [x x]) [:a :b])                                ; => (:a :a :b :b)
+(map-indexed vector [:a :b])                                   ; => ([0 :a] [1 :b])
+(not-any? neg? [1 2 3])                                        ; => true
+(group-by :team [{:id 1 :team :red} {:id 2 :team :blue} {:id 3 :team :red}])
+; => {:red [{:id 1 :team :red} {:id 3 :team :red}] :blue [{:id 2 :team :blue}]}
+```
+
+`for` describe una secuencia combinando colecciones: cada vínculo recorre una
+colección, `:when` filtra y `:let` nombra valores intermedios. Es perezosa, como
+`map`:
+
+```clojure
+(for [x [1 2 3] :when (odd? x)] (* x 10))                      ; => (10 30)
+(for [row [0 1] col [:a :b]] [row col])
+; => ([0 :a] [0 :b] [1 :a] [1 :b])
+```
+
+`reduce` siempre recorre la colección completa, salvo que la función devuelva
+`(reduced valor)`: entonces se detiene y `valor` es el resultado. Es la forma de
+cortar cuando el acumulador ya no puede mejorar:
+
+```clojure
+(reduce (fn [acc x] (if (neg? x) (reduced acc) (+ acc x)))
+        0
+        [1 2 -1 5])                                            ; => 3
+```
+
+Si en lugar de `reduced` la función devuelve `nil` y sigue, el siguiente paso
+recibe `nil` como acumulador. En la JVM `(max nil 1)` lanza
+`NullPointerException`; en ClojureScript no falla, porque JavaScript convierte
+`nil` en un número, y el error queda oculto. Una intersección de intervalos que
+puede quedar vacía debe cortar en cuanto ocurre:
+
+```clojure
+(reduce (fn [[lo hi] [a b]]
+          (let [l (max lo a) h (min hi b)]
+            (if (<= l h) [l h] (reduced nil))))
+        [0 10]
+        [[2 8] [9 12] [3 4]])                                  ; => nil
 ```
 
 `reduce` sobre un mapa recorre **parejas** `[clave valor]`; `reduce-kv` recibe

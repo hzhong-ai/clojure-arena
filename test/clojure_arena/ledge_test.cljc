@@ -237,3 +237,42 @@
       (is (zero? (get-in hit-climb [:players :victim :ledge-climb-ticks-left])))
       (is (= 10 (get-in hit-climb [:players :victim :accumulated-percentage])))
       (is (neg? (get-in hit-climb [:players :victim :knockback-vx]))))))
+
+(defn- solo-step [player input]
+  (-> {:blast-bounds (:blast-bounds game/initial-world)
+       :platforms (:platforms game/initial-world)
+       :players {:p player}
+       :projectiles []
+       :next-event-id 1}
+      (game/step {:p input} dt 1)
+      (get-in [:players :p])))
+
+(deftest windup-detonation-tick-and-ascending-segments-cannot-grab
+  (testing "a body inside the capture area grabs only outside the Nova windup"
+    (is (= :left (:ledge-side (solo-step (body 150 285 :vy 40) {:horizontal 0}))))
+    (let [caster (solo-step (body 150 285 :vy 40 :nova-windup-ticks-left 1) {:horizontal 0})]
+      (is (nil? (:ledge-side caster))
+          "the detonation tick still belongs to the windup")
+      (is (true? (:ledge-grab-available? caster)))))
+  (testing "a rising body deflected by the corner keeps rising motion ineligible"
+    (let [rising (solo-step (body 154 302 :vx 220 :vy -40) {:horizontal 1})]
+      (is (pos? (:vy rising))
+          "the final body is nonascending, so only the segment check rejects it")
+      (is (nil? (:ledge-side rising)))
+      (is (true? (:ledge-grab-available? rising))))))
+
+(deftest ledge-release-follows-accepted-horizontal-intention
+  (let [hanging (body 154 296 :ledge-side :left :ledge-hang-ticks-left 20
+                      :ledge-grab-available? false)]
+    (testing "held-away release turns toward the accepted direction"
+      (let [released (solo-step (assoc hanging :facing :right) {:horizontal -1})]
+        (is (nil? (:ledge-side released)))
+        (is (= :left (:facing released)))
+        (is (neg? (:vx released)))))
+    (testing "hang expiry resumes normal steering on its release tick"
+      (let [expired (solo-step (assoc hanging :facing :left :ledge-hang-ticks-left 1)
+                               {:horizontal 1})]
+        (is (nil? (:ledge-side expired)))
+        (is (= :right (:facing expired)))
+        (is (zero? (:vx expired)) ":main's side wall blocks steering toward it")
+        (is (pos? (:vy expired)))))))

@@ -589,6 +589,25 @@
 (defn- clamp-voluntary-speed [vx]
   (max (- horizontal-speed) (min horizontal-speed vx)))
 
+(defn- release-from-ledge
+  "Releases a hanging or climbing body from its current position with cleared
+  motion, then resumes one tick of normal physics under the accepted
+  horizontal intention."
+  [player platforms horizontal dt]
+  (let [released (cond-> (assoc (ledge/clear-ledge-state player)
+                                :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
+                   (neg? horizontal) (assoc :facing :left)
+                   (pos? horizontal) (assoc :facing :right))
+        {:keys [player segments]} (collide-platforms-with-segments
+                                    (-> released
+                                        (assoc :vx (accelerate-horizontal 0 horizontal dt))
+                                        (update :vy + (* gravity dt)))
+                                    platforms dt nil)]
+    {:player (clear-drop-through player platforms)
+     :grenade-cast? false
+     :nova-detonating? false
+     :segments segments}))
+
 (defn- step-player-with-actions
   [player platforms
    {:keys [horizontal jump? drop? attack? dash? antiknockback? recover? grenade? nova?]
@@ -606,18 +625,7 @@
       (cond
         (ledge/climbing? player)
         (if (or drop? (ledge/held-away? (:ledge-side player) horizontal))
-          (let [released (assoc (ledge/clear-ledge-state player)
-                                :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
-                vx (accelerate-horizontal 0 horizontal dt)
-                {:keys [player segments]} (collide-platforms-with-segments
-                                            (-> released
-                                                (assoc :vx vx)
-                                                (update :vy + (* gravity dt)))
-                                            platforms dt nil)]
-            {:player (clear-drop-through player platforms)
-             :grenade-cast? false
-             :nova-detonating? false
-             :segments segments})
+          (release-from-ledge player platforms horizontal dt)
           (let [{:keys [player segment]} (ledge/step-climb player platforms)]
             {:player player
              :grenade-cast? false
@@ -627,18 +635,7 @@
         (ledge/hanging? player)
         (cond
           (or drop? (ledge/held-away? (:ledge-side player) horizontal))
-          (let [released (assoc (ledge/clear-ledge-state player)
-                                :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
-                vx (accelerate-horizontal 0 horizontal dt)
-                {:keys [player segments]} (collide-platforms-with-segments
-                                            (-> released
-                                                (assoc :vx vx)
-                                                (update :vy + (* gravity dt)))
-                                            platforms dt nil)]
-            {:player (clear-drop-through player platforms)
-             :grenade-cast? false
-             :nova-detonating? false
-             :segments segments})
+          (release-from-ledge player platforms horizontal dt)
 
           (and jump? (ledge/climb-path-clear? player platforms))
           (let [climbing (assoc player
@@ -659,15 +656,7 @@
                :grenade-cast? false
                :nova-detonating? false
                :segments [(stationary-segment 0 1 player)]}
-              (let [released (assoc (ledge/clear-ledge-state player)
-                                    :vx 0 :vy 0 :knockback-vx 0 :knockback-vy 0)
-                    {:keys [player segments]} (collide-platforms-with-segments
-                                                (update released :vy + (* gravity dt))
-                                                platforms dt nil)]
-                {:player (clear-drop-through player platforms)
-                 :grenade-cast? false
-                 :nova-detonating? false
-                 :segments segments}))))
+              (release-from-ledge player platforms horizontal dt))))
 
         :else
         (let [player (-> player
@@ -727,8 +716,11 @@
                                           (update moving-player :vy + (* gravity dt))
                                           platforms dt dash-direction)
               cleared-player (clear-drop-through player platforms)
-              {:keys [player segments]} (ledge/sweep-capture
-                                          cleared-player segments platforms horizontal)]
+              ;; The detonation tick still belongs to the windup, so it cannot grab.
+              {:keys [player segments]} (if windup-active?
+                                          {:player cleared-player :segments segments}
+                                          (ledge/sweep-capture
+                                            cleared-player segments platforms horizontal))]
           {:player player
            :grenade-cast? (= :grenade offensive-action)
            :nova-detonating? nova-detonating?

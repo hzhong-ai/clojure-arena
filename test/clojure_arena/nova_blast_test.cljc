@@ -120,7 +120,7 @@
           "detonates once on the 10th later tick")
       (is (close-to? 10 (get-in tick-10 [:players :caster :accumulated-percentage]))
           "owner is excluded from own Nova blast")
-      (is (= 2 (get-in tick-10 [:players :caster :nova-charge]))
+      (is (close-to? 2 (get-in tick-10 [:players :caster :nova-charge]))
           "Nova blast grants zero damage-based charge (10% received melee gave +2)")
       (is (= 1 (get-in tick-11 [:players :caster :melee-strike-id]))
           "actions work normally on tick 11 after windup ends")

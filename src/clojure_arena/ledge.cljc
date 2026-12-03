@@ -141,8 +141,9 @@
   (reduce (fn [[lo hi] [a b]]
             (let [next-lo (max lo a)
                   next-hi (min hi b)]
-              (when (<= next-lo (+ next-hi time-epsilon))
-                [next-lo next-hi])))
+              (if (<= next-lo (+ next-hi time-epsilon))
+                [next-lo next-hi]
+                (reduced nil))))
           [0.0 1.0]
           intervals))
 
@@ -176,6 +177,7 @@
              (/ (+ (- b) root) (* 2 a))]))))))
 
 (defn- segment-corner-capture-u
+  "Returns the earliest capture fraction of a nonascending segment, or nil."
   [{:keys [x0 y0 x1 y1 radius]} {:keys [x y]} side]
   (let [dx (- x1 x0)
         dy (- y1 y0)
@@ -187,7 +189,7 @@
                      nil)
         y-interval (linear-range-interval y0 dy y (+ y capture-reach))
         c-interval (circle-interval rx ry dx dy capture-reach)]
-    (when (and x-interval y-interval c-interval)
+    (when (and (>= y1 y0) x-interval y-interval c-interval)
       (when-let [[u0 _] (intersect-intervals [x-interval y-interval c-interval])]
         (max 0.0 (min 1.0 u0))))))
 

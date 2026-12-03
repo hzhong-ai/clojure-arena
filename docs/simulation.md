@@ -243,8 +243,10 @@ shows «Dash listo», «Dash activo» or «Dash en N s» with rounded-up seconds
 corners of `:main`, `(170, 280)` and `(630, 280)` (no semisolid or underside
 grabs). Capture requires an active, unlocked body (`not :spawn-locked?`),
 nonascending motion (`vy >= 0`), `:ledge-grab-available? true`, no active dash,
-no Nova windup, no drop-through exception, and neutral or toward-platform
-horizontal input (holding away prevents capture).
+no Nova windup (including its detonation tick), no drop-through exception, and
+neutral or toward-platform horizontal input (holding away prevents capture).
+Nonascending motion is checked both on the final body and on each candidate
+segment (`y1 >= y0`), so a rising body deflected by a contact cannot grab.
 
 `ledge/sweep-capture` evaluates the collision-resolved outside trajectory
 `:segments` from `collide-platforms-with-segments` before ring-out checks,
@@ -261,9 +263,12 @@ Hanging expires after `40` later ticks, releasing from the anchor with
 `vy = 0` and resuming gravity. Fresh `S` (priority over `W`) or held movement
 away releases a hanging body from the anchor with `vy = 0` and resumes gravity,
 taking the first slot of the locomotion order (ledge release/climb, `S` drop,
-`W` jump, dash).
+`W` jump, dash). Every release (expiry, `S`, held away, or climb cancel) then
+runs one tick of normal physics: accepted horizontal intention updates facing
+and accelerates from rest.
 
-Fresh `W` while hanging starts a `0.20` s (`8`-tick) two-stage climb (`0.10` s
+Fresh `W` while hanging enters climbing at the anchor and starts a `0.20` s
+(`8` later ticks) two-stage climb (`0.10` s
 up outside the side, `0.10` s across at supported-top height) finishing at
 `(186, 264)` or `(614, 264)` only when `ledge/climb-path-clear?` confirms both
 path and destination are clear of `:solid` obstacles (blocked climbs keep
